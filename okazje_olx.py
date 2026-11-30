@@ -1159,12 +1159,14 @@ def git(*argumenty, czas=120):
 
 
 def uruchom_ponownie():
-    """Startuje nową kopię programu (po 3 s, gdy ta zwolni port) i kończy obecną."""
+    """Startuje nową kopię programu i kończy obecną. Nowa kopia sama poczeka, aż zwolni się port
+    (patrz main) – bez "timeout" w cmd, które w programie bez okna kończy się natychmiast."""
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     if not pythonw.exists():
         pythonw = Path(sys.executable)
-    subprocess.Popen(f'cmd /c timeout /t 3 /nobreak >nul & start "" "{pythonw}" okazje_olx.py --w-tle',
-                     cwd=FOLDER, creationflags=BEZ_OKNA | getattr(subprocess, "DETACHED_PROCESS", 0))
+    subprocess.Popen([str(pythonw), "okazje_olx.py", "--w-tle"], cwd=FOLDER, close_fds=True,
+                     creationflags=BEZ_OKNA | getattr(subprocess, "DETACHED_PROCESS", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     os._exit(0)
 
 
@@ -1415,13 +1417,20 @@ class Panel(BaseHTTPRequestHandler):
 
 def main():
     adres = f"http://localhost:{PORT}"
-    try:
-        serwer = ThreadingHTTPServer(("127.0.0.1", PORT), Panel)
-    except OSError:
-        if not W_TLE:
-            print(f"Program już działa (np. w tle). Otwieram panel: {adres}")
-            webbrowser.open(adres)
-        return
+    # W tle (autostart, restart po aktualizacji) poprzednia kopia może jeszcze przez chwilę trzymać
+    # port – czekamy do 30 s, zamiast od razu się poddać.
+    for proba in range(30 if W_TLE else 1):
+        try:
+            serwer = ThreadingHTTPServer(("127.0.0.1", PORT), Panel)
+            break
+        except OSError:
+            if W_TLE and proba < 29:
+                time.sleep(1)
+                continue
+            if not W_TLE:
+                print(f"Program już działa (np. w tle). Otwieram panel: {adres}")
+                webbrowser.open(adres)
+            return
 
     global WERSJA_PROGRAMU
     WERSJA_PROGRAMU = wersja_programu()
