@@ -1200,6 +1200,22 @@ def sprawdz_aktualizacje():
     return True
 
 
+def powiadom_o_starcie():
+    """Wiadomość na Telegram przy każdym uruchomieniu w tle – widać restarty i awarie komputera."""
+    if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+        return
+    _, wersja = git("log", "-1", "--format=%h %s")
+    komputer = os.environ.get("COMPUTERNAME", "?")
+    tekst = f"✅ Okazje OLX uruchomione na komputerze {komputer}" + (f"\nWersja: {wersja[:120]}" if wersja else "")
+    for _ in range(5):                 # zaraz po starcie Windowsa internet bywa jeszcze niegotowy
+        try:
+            requests.post(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+                          data={"chat_id": TELEGRAM_CHAT_ID, "text": tekst}, timeout=10)
+            return
+        except Exception:
+            time.sleep(30)
+
+
 def aktualizator():
     """Wątek w tle: co AKTUALIZACJA_CO_MINUT sprawdza GitHuba; po aktualizacji restartuje program."""
     time.sleep(60)            # najpierw niech program spokojnie wystartuje
@@ -1395,6 +1411,8 @@ def main():
     threading.Thread(target=monitor, daemon=True).start()
     if W_TLE and AKTUALIZACJA_CO_MINUT:
         threading.Thread(target=aktualizator, daemon=True).start()
+    if W_TLE:
+        threading.Thread(target=powiadom_o_starcie, daemon=True).start()
     if not W_TLE:
         print("Zamknij to okno, żeby zatrzymać program.\n")
         if OTWORZ_PRZEGLADARKE:
