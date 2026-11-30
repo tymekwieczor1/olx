@@ -1,0 +1,50 @@
+# okazje-olx
+
+Monitor okazji z OLX z historią ogłoszeń i prostym panelem w przeglądarce. Śledzi:
+- **iPhone'y**: 13 (zwykły, Pro, Pro Max), 14–16 (wszystkie wersje, także Plus i 16e), 17, 17e, Air, 17 Pro, 17 Pro Max.
+  Ceny są porównywane osobno dla każdej pamięci.
+- **Apple Watch**: Ultra, Ultra 2, Ultra 3, Series 9, 10, 11 i SE. Ceny porównywane osobno dla rozmiaru koperty.
+- **Nintendo Switch**: OLED, zwykły, Lite, Switch 2.
+
+- **Co 5 minut** sprawdza najnowsze ogłoszenia każdego produktu i wyłapuje okazje.
+- **Co 3 godziny** pobiera cały rynek danej wersji (pełny przegląd). Dzięki temu mediana jest liczona
+  ze wszystkich aktywnych ogłoszeń, a ogłoszenia, które zniknęły z OLX (najpewniej sprzedane), trafiają
+  do historii razem z ceną i czasem, przez jaki wisiały.
+- Z ogłoszenia wyciąga: pamięć, kondycję baterii, pudełko, ładowarkę, odległość od Warszawy,
+  firma czy osoba prywatna, wysyłkę OLX, zmiany ceny.
+- Nowe ogłoszenie albo obniżka poniżej 80% mediany = okazja (opcjonalnie powiadomienie na Telegram).
+
+## Uruchamianie
+| Plik | Co robi |
+|---|---|
+| `start.bat` | Pierwsze uruchomienie (tworzy `.venv`). Jeśli program już działa w tle, tylko otwiera panel. |
+| `autostart_wlacz.bat` | Program działa cały czas w tle (bez okna) i startuje razem z Windowsem. |
+| `autostart_wylacz.bat` | Usuwa z autostartu i zatrzymuje program. |
+| `zatrzymaj.bat` | Zatrzymuje program (autostart zostaje). |
+
+Panel: http://localhost:8765. Program działa tylko wtedy, gdy komputer jest włączony
+(w uśpieniu nie sprawdza OLX, a po wybudzeniu sam rusza dalej).
+
+## Panel
+- Zakładki: „Wszystkie okazje” i osobno każda wersja telefonu (liczba = ile jest okazji).
+- „Aktywne / Zniknięte”: aktualne ogłoszenia albo te, które zniknęły w ostatnich 30 dniach.
+- Filtry: pamięć, maks. odległość, min. bateria, z pudełkiem, bez firm, tylko okazje, sortowanie.
+- Pod zakładkami: mediany aktywnych i zniknętych ogłoszeń dla każdej pamięci oraz ile zwykle wisiały.
+- Przekreślona cena = było drożej, gdy program pierwszy raz zobaczył ogłoszenie.
+
+Bateria i pudełko są odczytywane z tytułu i opisu („kondycja baterii 87%”, „bez pudełka”...).
+Gdy sprzedający ich nie poda, panel pokazuje „?”.
+
+## Ustawienia
+Na górze `okazje_olx.py`: `WERSJE` (iPhone'y), `ZEGARKI`, `KONSOLE`, progi okazji, `CO_ILE_SEKUND`, `PELNY_CO_GODZIN`,
+`SKAD` (punkt, od którego liczona jest odległość), `PORT`. Po zmianie: `zatrzymaj.bat`, potem `start.bat`.
+
+## Powiadomienia na telefon (Telegram, opcjonalnie)
+Skopiuj `.env.example` jako `.env` i wpisz token bota oraz chat id
+(instrukcja na górze `okazje_olx.py`). Plik `.env` nie trafia do gita.
+
+## Pliki
+- `okazje_olx.py` – program (sprawdzanie OLX, historia, serwer panelu)
+- `panel.html` – wygląd panelu
+- `historia.db` – baza z historią ogłoszeń i cen (tworzy się sama, SQLite)
+- `okazje.log` – dziennik programu

@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Okazje OLX</title>
+<style>
+  :root {
+    --tlo: #f5f6f8; --panel: #fff; --tekst: #1b1e23; --szary: #6b7280; --linia: #e4e6ea;
+    --akcent: #2563eb; --zielony: #15803d; --zielony-tlo: #dcfce7;
+    --czerwony: #b91c1c; --czerwony-tlo: #fee2e2; --pomarancz: #b45309;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --tlo: #111317; --panel: #1a1d22; --tekst: #e8eaee; --szary: #9aa1ac; --linia: #2a2e36;
+      --akcent: #60a5fa; --zielony: #4ade80; --zielony-tlo: #12391f;
+      --czerwony: #f87171; --czerwony-tlo: #431515; --pomarancz: #fbbf24;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--tlo); color: var(--tekst);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 18px; margin: 0; }
+  #status { color: var(--szary); font-size: 13px; flex: 1; min-width: 200px; }
+  button { font: inherit; cursor: pointer; }
+  .btn { background: var(--akcent); color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .pasek { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .zakladki { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .zakladki button { background: var(--panel); color: var(--tekst); border: 1px solid var(--linia);
+                     border-radius: 999px; padding: 4px 12px; }
+  .zakladki button.aktywna { background: var(--tekst); color: var(--tlo); border-color: var(--tekst); }
+  .zakladki .ile { font-size: 11px; font-weight: 700; color: var(--zielony); margin-left: 5px; }
+  .zakladki .aktywna .ile { color: inherit; }
+  .zakladki .grupa { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;
+                     border: 1px solid var(--linia); border-radius: 999px; padding: 2px 4px 2px 10px; }
+  .zakladki .grupa .gen { font-size: 12px; font-weight: 700; color: var(--szary); margin-right: 2px; }
+  .zakladki .grupa button { border-color: transparent; padding: 3px 10px; }
+  .zakladki .grupa button.aktywna { border-color: var(--tekst); }
+  .widok { display: inline-flex; border: 1px solid var(--linia); border-radius: 6px; overflow: hidden; }
+  .widok button { background: var(--panel); color: var(--szary); border: 0; padding: 4px 12px; }
+  .widok button + button { border-left: 1px solid var(--linia); }
+  .widok button.aktywna { background: var(--akcent); color: #fff; }
+
+  .filtry { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 13px;
+            background: var(--panel); border: 1px solid var(--linia); border-radius: 8px;
+            padding: 8px 12px; margin-bottom: 8px; }
+  .filtry label { display: flex; align-items: center; gap: 6px; color: var(--szary); }
+  .filtry input, .filtry select { font: inherit; color: var(--tekst); background: var(--tlo);
+            border: 1px solid var(--linia); border-radius: 4px; padding: 2px 4px; }
+  .filtry input[type=number] { width: 64px; }
+  .filtry .wyczysc { margin-left: auto; background: none; border: 0; color: var(--akcent); padding: 0; }
+
+  #info { font-size: 13px; color: var(--szary); margin: 0 2px 8px; display: grid; gap: 2px; }
+  #info b { color: var(--tekst); font-weight: 600; }
+  #info .blad { color: var(--pomarancz); }
+
+  .lista { background: var(--panel); border: 1px solid var(--linia); border-radius: 8px; overflow: hidden; }
+  .ofer { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px;
+          align-items: center; padding: 8px 12px; border-top: 1px solid var(--linia); }
+  .ofer:first-child { border-top: 0; }
+  .ofer.okazja-wiersz { background: color-mix(in srgb, var(--zielony-tlo) 45%, transparent); }
+  .foto { width: 56px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--linia); display: block; }
+  .tytul { color: var(--tekst); text-decoration: none; font-weight: 500; display: block;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tytul:hover { color: var(--akcent); }
+  .meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--szary); font-size: 12px; margin-top: 3px; }
+  .meta .brak { opacity: .5; }
+  .meta .dobra { color: var(--zielony); }
+  .meta .slaba { color: var(--pomarancz); }
+  .ryzyko { color: var(--pomarancz); font-size: 12px; margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nowe { font-size: 10px; font-weight: 700; color: var(--akcent); text-transform: uppercase; margin-right: 6px; }
+  .cena { text-align: right; white-space: nowrap; }
+  .cena b { font-size: 15px; }
+  .cena s { color: var(--szary); font-size: 12px; margin-right: 4px; }
+  .cena small { display: block; color: var(--szary); font-size: 11px; }
+  .znacznik { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px;
+              border-radius: 4px; margin-top: 2px; color: var(--szary); }
+  .znacznik.okazja { background: var(--zielony-tlo); color: var(--zielony); }
+  .znacznik.podejrzane { background: var(--czerwony-tlo); color: var(--czerwony); }
+  .pusto { padding: 28px 16px; text-align: center; color: var(--szary); }
+  .wiecej { display: block; width: 100%; padding: 10px; background: none; border: 0;
+            border-top: 1px solid var(--linia); color: var(--akcent); }
+
+  details { margin-top: 16px; font-size: 12px; color: var(--szary); }
+  details pre { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--linia);
+                border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+
+  /* ---------- statystyki ---------- */
+  :root { --seria-1: #257de0; --seria-2: #f47230; --siatka: #eceef1; --os: #c9cdd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --seria-1: #338ced; --seria-2: #e76624; --siatka: #262a31; --os: #3a3f48; }
+  }
+  .chipy { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: 13px; color: var(--szary); }
+  .chipy button { background: var(--panel); color: var(--tekst); border: 1px solid var(--linia); border-radius: 6px; padding: 3px 10px; }
+  .chipy button.aktywna { border-color: var(--akcent); color: var(--akcent); font-weight: 600; }
+  .chipy small { color: var(--szary); font-weight: 400; }
+  .kafelki { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .kafelek { background: var(--panel); border: 1px solid var(--linia); border-radius: 8px; padding: 10px 12px; }
+  .kafelek .wartosc { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .kafelek .etykieta { font-size: 12px; color: var(--szary); }
+  .karta { background: var(--panel); border: 1px solid var(--linia); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .karta h3 { font-size: 14px; margin: 0 0 2px; }
+  .karta .opis { font-size: 12px; color: var(--szary); margin: 0 0 8px; }
+  .legenda { display: flex; gap: 4px 16px; flex-wrap: wrap; font-size: 12px; color: var(--szary); margin-bottom: 4px; }
+  .legenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .legenda i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+  .legenda i.prostokat { height: 10px; width: 10px; border-radius: 2px; }
+  .wykres { position: relative; }
+  .wykres svg { display: block; width: 100%; overflow: visible; }
+  .wykres text { font-size: 11px; fill: var(--szary); font-variant-numeric: tabular-nums; }
+  .wykres .etykieta-wartosci { fill: var(--tekst); font-weight: 600; }
+  .dymek { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--linia);
+           border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12);
+           white-space: nowrap; z-index: 5; }
+  .dymek .data { color: var(--szary); margin-bottom: 2px; }
+  .dymek .wiersz { display: flex; align-items: center; gap: 6px; }
+  .dymek .wiersz i { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
+  .dymek b { font-variant-numeric: tabular-nums; }
+  .dymek span.n { color: var(--szary); }
+  .uwaga { font-size: 12px; color: var(--szary); margin-top: 6px; }
+  table.dane { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.dane th, table.dane td { text-align: right; padding: 6px 8px; border-top: 1px solid var(--linia); white-space: nowrap; }
+  table.dane th:first-child, table.dane td:first-child { text-align: left; }
+  table.dane th { color: var(--szary); font-weight: 500; font-size: 12px; border-top: 0; }
+  table.dane tr.klik { cursor: pointer; }
+  table.dane tr.klik:hover td { background: var(--tlo); }
+  .przewijane { overflow-x: auto; }
+  .karta details { margin-top: 8px; }
+
+  @media (max-width: 560px) {
+    .ofer { grid-template-columns: 48px minmax(0, 1fr); }
+    .foto { width: 48px; height: 48px; }
+    .tytul { white-space: normal; }
+    .cena { grid-column: 2; text-align: left; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .cena small { display: inline; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Okazje OLX</h1>
+    <span id="status">Łączę ze skryptem…</span>
+    <button class="btn" id="odswiez">Sprawdź teraz</button>
+  </header>
+
+  <div class="pasek">
+    <nav class="zakladki" id="zakladki"></nav>
+    <div class="widok" id="widok">
+      <button data-widok="aktywne">Aktywne</button>
+      <button data-widok="znikniete" title="Ogłoszenia, które zniknęły z OLX – najpewniej sprzedane">Zniknięte</button>
+      <button data-widok="statystyki">📊 Statystyki</button>
+    </div>
+  </div>
+
+  <div id="widok-stat" hidden></div>
+
+  <div id="widok-lista">
+  <div class="filtry">
+    <label>Pamięć / rozmiar <select id="f-pamiec"><option value="">wszystkie</option></select></label>
+    <label>Do <input id="f-km" type="number" min="0" step="10" placeholder="∞"> km</label>
+    <label>Bateria od <input id="f-bateria" type="number" min="50" max="100" step="5" placeholder="–"> %</label>
+    <label><input id="f-pudelko" type="checkbox"> z pudełkiem</label>
+    <label><input id="f-prywatne" type="checkbox"> bez firm</label>
+    <label><input id="f-okazje" type="checkbox"> tylko okazje</label>
+    <label title="Domyślnie okazje nie obejmują ogłoszeń, w których opisie jest mowa o uszkodzeniu, blokadzie itp."><input id="f-ryzyko" type="checkbox"> okazje z problemem w opisie</label>
+    <label>Sortuj <select id="f-sort">
+      <option value="procent">najtaniej vs mediana</option>
+      <option value="cena">cena</option>
+      <option value="km">odległość</option>
+      <option value="bateria">bateria</option>
+      <option value="dodane">najnowsze</option>
+      <option value="zniknelo">ostatnio zniknięte</option>
+    </select></label>
+    <button class="wyczysc" id="wyczysc">wyczyść filtry</button>
+  </div>
+
+  <div id="info"></div>
+  <div class="lista" id="lista"><div class="pusto">Ładuję…</div></div>
+  </div>
+
+  <details>
+    <summary>Dziennik programu</summary>
+    <pre id="log"></pre>
+  </details>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let STAN = null, LISTA = null, LIMIT = 200;
+
+// ---------- filtry (zapamiętywane w przeglądarce) ----------
+const DOMYSLNE = { zakladka: "okazje", widok: "aktywne", pamiec: "", km: "", bateria: "",
+                   pudelko: false, prywatne: false, okazje: false, ryzyko: false, sort: "procent" };
+let F = { ...DOMYSLNE };
+try { Object.assign(F, JSON.parse(localStorage.getItem("okazje-filtry") || "{}")); } catch (e) {}
+function zapiszFiltry() { try { localStorage.setItem("okazje-filtry", JSON.stringify(F)); } catch (e) {} }
+// Adres typu ?widok=statystyki&zakladka=15| otwiera od razu dany widok (np. zakładka w telefonie)
+{
+  const u = new URLSearchParams(location.search);
+  if (["aktywne", "znikniete", "statystyki"].includes(u.get("widok"))) F.widok = u.get("widok");
+  if (u.get("zakladka")) { F.zakladka = u.get("zakladka"); F.statPamiec = u.get("pamiec") || ""; }
+}
+
+const POLA = [["#f-pamiec","pamiec","value"],["#f-km","km","value"],["#f-bateria","bateria","value"],
+              ["#f-pudelko","pudelko","checked"],["#f-prywatne","prywatne","checked"],
+              ["#f-okazje","okazje","checked"],["#f-ryzyko","ryzyko","checked"],["#f-sort","sort","value"]];
+function ustawPolaFiltrow() { for (const [id, pole, typ] of POLA) if (id !== "#f-pamiec") $(id)[typ] = F[pole]; }
+let opoznienie;
+for (const [id, pole, typ] of POLA) {
+  $(id).addEventListener("input", e => {
+    F[pole] = e.target[typ]; zapiszFiltry(); LIMIT = 200;
+    clearTimeout(opoznienie); opoznienie = setTimeout(pobierzListe, 250);
+  });
+}
+$("#wyczysc").onclick = () => {
+  F = { ...DOMYSLNE, zakladka: F.zakladka, widok: F.widok, sort: F.widok === "znikniete" ? "zniknelo" : "procent" };
+  zapiszFiltry(); ustawPolaFiltrow(); pobierzListe();
+};
+for (const b of document.querySelectorAll("#widok button")) {
+  b.onclick = () => {
+    F.widok = b.dataset.widok;
+    if (F.widok !== "statystyki")
+      F.sort = F.widok === "znikniete" ? "zniknelo" : (F.sort === "zniknelo" ? "procent" : F.sort);
+    zapiszFiltry(); ustawPolaFiltrow(); LIMIT = 200; rysujStan(); odswiezWidok();
+  };
+}
+
+// ---------- pomocnicze ----------
+function el(tag, cls, tekst) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (tekst != null) e.textContent = tekst;
+  return e;
+}
+const zl = x => Math.round(x).toLocaleString("pl-PL") + " zł";
+function ileTemu(iso) {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 90) return "przed chwilą";
+  if (s < 3600) return Math.round(s / 60) + " min temu";
+  if (s < 86400) return Math.round(s / 3600) + " godz. temu";
+  if (s < 2 * 86400) return "wczoraj";
+  return Math.round(s / 86400) + " dni temu";
+}
+function zaIle(iso) {
+  const s = (new Date(iso) - Date.now()) / 1000;
+  return s <= 30 ? "za chwilę" : "za " + Math.max(1, Math.round(s / 60)) + " min";
+}
+const dni = d => d == null ? "" : d < 1 ? "niecały dzień" : d < 2 ? "1 dzień" : Math.round(d) + " dni";
+const bezpiecznyUrl = u => typeof u === "string" && /^https:\/\/([a-z0-9-]+\.)*olx(cdn)?\.(pl|com)(:\d+)?\//i.test(u) ? u : null;
+const wielkosc = p => (parseInt(p) || 99999) * (String(p).endsWith("TB") ? 1024 : 1);
+const naglowkiPost = { method: "POST", headers: { "X-Panel": "1" } };
+
+// ---------- rysowanie ----------
+function rysujStatus() {
+  if (!STAN) return;
+  const s = $("#status");
+  if (STAN.status) s.textContent = STAN.status;
+  else if (STAN.sprawdzono) s.textContent = "Sprawdzono " + ileTemu(STAN.sprawdzono)
+       + (STAN.nastepne ? " · następne " + zaIle(STAN.nastepne) : "");
+  else s.textContent = "Zaraz zacznę sprawdzać…";
+  $("#odswiez").disabled = !!STAN.status;
+}
+
+function rysujStan() {
+  if (!STAN) return;
+  rysujStatus();
+  if (F.zakladka !== "okazje" && !STAN.kolejnosc.includes(F.zakladka)) F.zakladka = "okazje";
+
+  const box = $("#zakladki");
+  box.replaceChildren();
+  const dodaj = (klucz, nazwa, ile, cel = box) => {
+    const b = el("button", F.zakladka === klucz ? "aktywna" : "", nazwa);
+    if (ile) b.append(el("span", "ile", String(ile)));
+    b.title = STAN.wersje[klucz]?.nazwa || "";
+    b.onclick = () => { F.zakladka = klucz; F.pamiec = ""; F.statPamiec = ""; zapiszFiltry(); LIMIT = 200; rysujStan(); odswiezWidok(); };
+    cel.append(b);
+  };
+  const stat = F.widok === "statystyki";
+  $("#widok-stat").hidden = !stat;
+  $("#widok-lista").hidden = stat;
+  const wszystkie = STAN.kolejnosc.reduce((s, k) => s + (STAN.wersje[k].okazji || 0), 0);
+  const aktywne = F.widok === "aktywne";
+  dodaj("okazje", aktywne ? "🔥 Wszystkie okazje" : "Wszystkie", aktywne ? wszystkie : 0);
+  // Grupy: "iPhone 16: zwykły · Plus · Pro · Pro Max · 16e", "Apple Watch: Ultra · S10…", "Switch: OLED…"
+  const grupy = {};
+  for (const k of STAN.kolejnosc) (grupy[STAN.wersje[k].grupa] ||= []).push(k);
+  for (const [nazwa, klucze] of Object.entries(grupy)) {
+    const g = el("span", "grupa");
+    g.append(el("span", "gen", nazwa.replace(/^iPhone /, "")));
+    for (const k of klucze) dodaj(k, STAN.wersje[k].krotka, aktywne ? STAN.wersje[k].okazji : 0, g);
+    box.append(g);
+  }
+
+  for (const b of document.querySelectorAll("#widok button")) b.classList.toggle("aktywna", b.dataset.widok === F.widok);
+  rysujInfo();
+  $("#log").textContent = STAN.log.slice().reverse().join("\n");
+}
+
+function linijkaMedian(etykieta, mediany) {
+  const s = el("div", "", etykieta);
+  Object.entries(mediany || {}).sort((a, b) => wielkosc(a[0]) - wielkosc(b[0]))
+    .forEach(([p, [c, n]], i) => { s.append(i ? " · " : " ", p + " "); s.append(el("b", "", zl(c))); s.append(` (${n})`); });
+  return s;
+}
+
+function rysujInfo() {
+  const box = $("#info");
+  box.replaceChildren();
+  const u = STAN.ustawienia;
+  if (F.zakladka === "okazje") {
+    box.append(el("div", "", F.widok === "znikniete"
+      ? `Ogłoszenia, które zniknęły z OLX w ostatnich ${u.historia_dni} dniach (najpewniej sprzedane).`
+      : `Okazja = co najmniej ${Math.round((1 - u.prog_okazji) * 100)}% taniej niż mediana wszystkich aktywnych ogłoszeń tej samej wersji i pamięci.`));
+    if (STAN.kolejnosc.some(k => !STAN.wersje[k].znane_od))
+      box.append(el("div", "blad", "Trwa pierwszy pełny przegląd rynku – mediany i okazje będą dokładne po jego zakończeniu (kilka minut)."));
+    return;
+  }
+  const w = STAN.wersje[F.zakladka];
+  box.append(linijkaMedian(`Aktywne: ${w.aktywnych ?? 0} ogł. · mediana:`, w.mediany));
+  const zn = linijkaMedian(`Zniknęły w ${u.historia_dni} dni: ${w.zniknietych ?? 0} ogł.`
+    + (w.sredni_czas_dni != null ? ` · zwykle wisiały ${dni(w.sredni_czas_dni)}` : "")
+    + (Object.keys(w.mediany_zn || {}).length ? " · mediana:" : ""), w.mediany_zn);
+  box.append(zn);
+  if (!w.znane_od) box.append(el("div", "blad", "Pierwszy pełny przegląd tej wersji jeszcze trwa."));
+  else if (!w.zniknietych) box.append(el("div", "", `Historia zbiera się od ${new Date(w.znane_od).toLocaleDateString("pl-PL")} – zniknięcia pojawią się po kilku pełnych przeglądach (co ${u.pelny_co_godzin} godz.).`));
+  if (w.pelny) box.append(el("div", "", `Ostatni pełny przegląd: ${ileTemu(w.pelny)}.`));
+}
+
+function rysujPamieci() {
+  const sel = $("#f-pamiec");
+  const pamieci = [...(LISTA?.pamieci || [])];
+  if (F.pamiec && !pamieci.includes(F.pamiec)) pamieci.push(F.pamiec);
+  sel.replaceChildren(new Option("wszystkie", ""), ...pamieci.map(p => new Option(p, p)));
+  sel.value = F.pamiec;
+}
+
+function wiersz(o) {
+  const r = el("div", "ofer" + (o.okazja && !o.zniknelo ? " okazja-wiersz" : ""));
+  const foto = bezpiecznyUrl(o.foto);
+  if (foto) { const img = el("img", "foto"); img.src = foto; img.alt = ""; img.loading = "lazy"; r.append(img); }
+  else r.append(el("div", "foto"));
+
+  const srodek = el("div");
+  const a = el("a", "tytul");
+  const url = bezpiecznyUrl(o.url);
+  if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  if (!o.z_importu && !o.zniknelo && Date.now() - new Date(o.pierwszy_raz) < 12 * 3600e3) a.append(el("span", "nowe", "nowe"));
+  a.append(o.tytul);
+  if (o.opis) a.title = o.opis;
+  srodek.append(a);
+
+  const meta = el("div", "meta");
+  if (F.zakladka === "okazje") meta.append(el("span", "", o.nazwa));
+  const prod = STAN?.wersje[o.klucz] || {};
+  if (o.pamiec !== "konsola")
+    meta.append(el("span", o.pamiec === "?" ? "brak" : "", o.pamiec === "?" ? (prod.wariant || "pamięć").toLowerCase() + " ?" : o.pamiec));
+  if (o.bateria != null)
+    meta.append(el("span", o.bateria >= 90 ? "dobra" : o.bateria < 80 ? "slaba" : "", `🔋 ${o.bateria}%`));
+  else if (prod.bateria !== false) meta.append(el("span", "brak", "🔋 ?"));
+  if (o.pudelko === "tak") meta.append(el("span", "", "📦 pudełko"));
+  else if (o.pudelko === "nie") meta.append(el("span", "brak", "📦 bez pudełka"));
+  if (o.ladowarka === "tak") meta.append(el("span", "", "🔌 ładowarka"));
+  if (o.stan === "nowy") meta.append(el("span", "dobra", "nowy"));
+  meta.append(el("span", "", "📍 " + o.miasto + (o.km != null ? ` · ${o.km} km` : "")));
+  if (o.wysylka) meta.append(el("span", "", "🚚 wysyłka OLX"));
+  if (o.firma) meta.append(el("span", "brak", "🏪 firma"));
+  srodek.append(meta);
+  if (o.ryzyko) srodek.append(el("div", "ryzyko", "⚠ problem w opisie: „" + o.ryzyko + "”"));
+  r.append(srodek);
+
+  const cena = el("div", "cena");
+  if (o.cena_start && o.cena_start > o.cena) {
+    const s = el("s", "", zl(o.cena_start)); s.title = "Cena, gdy program pierwszy raz zobaczył ogłoszenie"; cena.append(s);
+  }
+  cena.append(el("b", "", zl(o.cena)));
+  if (o.procent != null) {
+    const roznica = o.procent - 100;
+    const klasa = o.podejrzane ? "podejrzane" : o.okazja ? "okazja" : "";
+    const z = el("span", "znacznik " + klasa,
+      (roznica <= 0 ? "−" : "+") + Math.abs(roznica) + "% vs mediana" + (o.podejrzane ? " ⚠" : ""));
+    if (o.podejrzane) z.title = "Podejrzanie tanio – sprawdź, czy to nie oszustwo";
+    cena.append(el("br"), z);
+  }
+  const dol = o.zniknelo
+    ? ["zniknęło " + ileTemu(o.zniknelo), o.dni != null ? "wisiało " + dni(o.dni) : ""]
+    : [o.negocjacja ? "do negocjacji" : "", ileTemu(o.dodane)];
+  cena.append(el("small", "", dol.filter(Boolean).join(" · ")));
+  r.append(cena);
+  return r;
+}
+
+function rysujListe() {
+  const box = $("#lista");
+  rysujPamieci();
+  if (!LISTA) return;
+  if (!LISTA.oferty.length) {
+    box.replaceChildren(el("div", "pusto",
+      F.widok === "znikniete" ? "Na razie nic nie zniknęło – historia dopiero się zbiera."
+      : F.zakladka === "okazje" ? "Na razie brak okazji pasujących do filtrów." : "Żadne ogłoszenie nie pasuje do filtrów."));
+    return;
+  }
+  const wiersze = LISTA.oferty.map(wiersz);
+  if (LISTA.razem > LISTA.oferty.length) {
+    const b = el("button", "wiecej", `Pokaż więcej (pokazano ${LISTA.oferty.length} z ${LISTA.razem})`);
+    b.onclick = () => { LIMIT += 200; pobierzListe(); };
+    wiersze.push(b);
+  } else if (LISTA.razem > 20) {
+    wiersze.push(el("div", "pusto", `To wszystkie: ${LISTA.razem} ogł.`));
+  }
+  box.replaceChildren(...wiersze);
+}
+
+// =====================================================================
+// ---------- statystyki i wykresy (czyste SVG, bez bibliotek) ----------
+// =====================================================================
+const NS = "http://www.w3.org/2000/svg";
+function sv(tag, atrybuty, rodzic) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in atrybuty) e.setAttribute(k, atrybuty[k]);
+  if (rodzic) rodzic.append(e);
+  return e;
+}
+const zlK = x => x == null ? "–" : Math.round(x).toLocaleString("pl-PL") + " zł";
+const zlOs = x => x >= 10000 ? (x / 1000).toLocaleString("pl-PL", { maximumFractionDigits: 1 }) + " tys." : Math.round(x).toLocaleString("pl-PL");
+const dzienKrotko = d => { const [r, m, dd] = d.split("-"); return `${dd}.${m}`; };
+
+function ladnyKrok(zakres, ile) {
+  const surowy = Math.max(zakres / ile, 1e-9), rzad = 10 ** Math.floor(Math.log10(surowy));
+  for (const m of [1, 2, 2.5, 5, 10]) if (surowy <= m * rzad) return m * rzad;
+  return 10 * rzad;
+}
+function podzialka(min, max, ile = 4, odZera = false, calkowite = false) {
+  if (odZera) min = 0;
+  if (min === max) { const z = Math.abs(max) * 0.1 || 1; min = odZera ? 0 : min - z; max += z; }
+  let krok = ladnyKrok(max - min, ile);
+  if (calkowite) krok = Math.max(1, Math.round(krok));   // liczby ogłoszeń – bez „1,5”
+  const lo = Math.floor(min / krok) * krok, hi = Math.ceil(max / krok) * krok;
+  const kreski = [];
+  for (let v = lo; v <= hi + krok / 2; v += krok) kreski.push(v);
+  return { lo, hi, kreski };
+}
+
+// Jeden dymek na wykres; treść zawsze przez textContent (dane z OLX są niezaufane).
+function dymek(kontener) {
+  const d = el("div", "dymek"); d.hidden = true; kontener.append(d);
+  return {
+    pokaz(x, y, naglowek, wiersze) {
+      d.replaceChildren();
+      if (naglowek) d.append(el("div", "data", naglowek));
+      for (const w of wiersze) {
+        const r = el("div", "wiersz");
+        if (w.kolor) { const i = el("i"); i.style.background = w.kolor; r.append(i); }
+        r.append(el("b", "", w.wartosc));
+        if (w.nazwa) r.append(el("span", "n", w.nazwa));
+        d.append(r);
+      }
+      d.hidden = false;
+      const szer = kontener.clientWidth, dw = d.offsetWidth;
+      d.style.left = Math.min(Math.max(x + 12, 0), szer - dw) + "px";
+      d.style.top = Math.max(y - d.offsetHeight - 8, 0) + "px";
+    },
+    ukryj() { d.hidden = true; },
+  };
+}
+
+function legenda(serie, prostokat = false) {
+  const l = el("div", "legenda");
+  for (const s of serie) {
+    const span = el("span"); const i = el("i", prostokat ? "prostokat" : ""); i.style.background = s.kolor;
+    span.append(i, s.nazwa); l.append(span);
+  }
+  return l;
+}
+
+const M = { l: 52, r: 18, t: 14, b: 26 };
+
+// --- Wykres liniowy z kursorem (crosshair) ---
+function wykresLiniowy(kontener, dni, serie) {
+  const W = Math.max(kontener.clientWidth, 280), H = 220, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img" });
+  const wartosci = serie.flatMap(s => dni.map(d => s.wartosc(d)).filter(v => v != null));
+  if (!wartosci.length) { kontener.append(el("div", "pusto", "Brak danych do wykresu.")); return; }
+  const os = podzialka(Math.min(...wartosci), Math.max(...wartosci));
+  const czasy = dni.map(d => new Date(d.dzien + "T12:00").getTime());
+  const t0 = Math.min(...czasy), t1 = Math.max(...czasy);
+  const X = t => t1 === t0 ? M.l + pw / 2 : M.l + (t - t0) / (t1 - t0) * pw;
+  const Y = v => M.t + ph - (v - os.lo) / (os.hi - os.lo) * ph;
+
+  for (const k of os.kreski) {
+    sv("line", { x1: M.l, x2: W - M.r, y1: Y(k), y2: Y(k), stroke: "var(--siatka)" }, svg);
+    sv("text", { x: M.l - 6, y: Y(k) + 4, "text-anchor": "end" }, svg).textContent = zlOs(k);
+  }
+  const co = Math.max(1, Math.ceil(dni.length / Math.max(2, Math.floor(pw / 70))));
+  dni.forEach((d, i) => {
+    if (i % co === 0 || i === dni.length - 1)
+      sv("text", { x: X(czasy[i]), y: H - 6, "text-anchor": "middle" }, svg).textContent = dzienKrotko(d.dzien);
+  });
+
+  const znaczniki = dni.length <= 45;
+  for (const s of serie) {
+    let sciezka = "", poprzedni = false;
+    dni.forEach((d, i) => {
+      const v = s.wartosc(d);
+      if (v == null) { poprzedni = false; return; }
+      sciezka += (poprzedni ? "L" : "M") + X(czasy[i]).toFixed(1) + "," + Y(v).toFixed(1);
+      poprzedni = true;
+    });
+    sv("path", { d: sciezka, fill: "none", stroke: s.kolor, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    dni.forEach((d, i) => {
+      const v = s.wartosc(d);
+      if (v != null && znaczniki)
+        sv("circle", { cx: X(czasy[i]), cy: Y(v), r: 4, fill: s.kolor, stroke: "var(--panel)", "stroke-width": 2 }, svg);
+    });
+    // Podpis ostatniej wartości (zamiast liczby przy każdym punkcie)
+    for (let i = dni.length - 1; i >= 0; i--) {
+      const v = s.wartosc(dni[i]);
+      if (v == null) continue;
+      const t = sv("text", { x: X(czasy[i]) + (i === dni.length - 1 && dni.length > 1 ? -2 : 8), y: Y(v) - 8,
+                             "text-anchor": i === dni.length - 1 && dni.length > 1 ? "end" : "start", class: "etykieta-wartosci" }, svg);
+      t.textContent = zlK(v);
+      break;
+    }
+  }
+
+  const pion = sv("line", { y1: M.t, y2: M.t + ph, stroke: "var(--os)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const tip = dymek(kontener);
+  const obszar = sv("rect", { x: M.l, y: M.t, width: pw, height: ph, fill: "transparent" }, svg);
+  const ruch = e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width;
+    let najb = 0;
+    czasy.forEach((t, i) => { if (Math.abs(X(t) - x) < Math.abs(X(czasy[najb]) - x)) najb = i; });
+    pion.setAttribute("x1", X(czasy[najb])); pion.setAttribute("x2", X(czasy[najb])); pion.setAttribute("visibility", "visible");
+    const d = dni[najb];
+    tip.pokaz(X(czasy[najb]) * r.width / W, (e.clientY - r.top), new Date(d.dzien + "T12:00").toLocaleDateString("pl-PL"),
+      serie.map(s => ({ kolor: s.kolor, wartosc: s.wartosc(d) == null ? "–" : zlK(s.wartosc(d)), nazwa: s.nazwa + (s.dopisek ? s.dopisek(d) : "") })));
+  };
+  obszar.addEventListener("pointermove", ruch);
+  obszar.addEventListener("pointerdown", ruch);
+  obszar.addEventListener("pointerleave", () => { pion.setAttribute("visibility", "hidden"); tip.ukryj(); });
+  kontener.append(svg);
+}
+
+// Słupek z zaokrągloną górą (4px), osadzony na osi
+function slupek(x, y, w, h, kolor, rodzic) {
+  const r = Math.min(4, w / 2, h);
+  return sv("path", { d: `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`, fill: kolor }, rodzic);
+}
+
+// --- Słupki pogrupowane (np. nowe vs zniknięte dziennie) ---
+function wykresSlupkowy(kontener, kategorie, serie) {
+  const W = Math.max(kontener.clientWidth, 280), H = 180, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img" });
+  const maks = Math.max(1, ...serie.flatMap(s => s.wartosci));
+  const os = podzialka(0, maks, 4, true, true);
+  const Y = v => M.t + ph - v / os.hi * ph;
+  for (const k of os.kreski) {
+    sv("line", { x1: M.l, x2: W - M.r, y1: Y(k), y2: Y(k), stroke: "var(--siatka)" }, svg);
+    sv("text", { x: M.l - 6, y: Y(k) + 4, "text-anchor": "end" }, svg).textContent = zlOs(k);
+  }
+  const pas = pw / kategorie.length, sz = Math.min(28, (pas * 0.7) / serie.length);
+  const co = Math.max(1, Math.ceil(kategorie.length / Math.max(2, Math.floor(pw / 60))));
+  const tip = dymek(kontener);
+  kategorie.forEach((kat, i) => {
+    const srodek = M.l + pas * (i + 0.5), start = srodek - (sz * serie.length) / 2;
+    serie.forEach((s, j) => {
+      const v = s.wartosci[i] || 0;
+      if (v > 0) slupek(start + j * sz + 1, Y(v), sz - 2, Y(0) - Y(v), s.kolor, svg);   // 2px odstęp między słupkami
+    });
+    if (i % co === 0 || i === kategorie.length - 1)
+      sv("text", { x: srodek, y: H - 6, "text-anchor": "middle" }, svg).textContent = dzienKrotko(kat);
+    const traf = sv("rect", { x: M.l + pas * i, y: M.t, width: pas, height: ph, fill: "transparent" }, svg);
+    const pokaz = e => {
+      const r = svg.getBoundingClientRect();
+      tip.pokaz((srodek) * r.width / W, e.clientY - r.top, new Date(kat + "T12:00").toLocaleDateString("pl-PL"),
+        serie.map(s => ({ kolor: s.kolor, wartosc: String(s.wartosci[i] || 0), nazwa: s.nazwa })));
+    };
+    traf.addEventListener("pointermove", pokaz);
+    traf.addEventListener("pointerdown", pokaz);
+    traf.addEventListener("pointerleave", () => tip.ukryj());
+  });
+  kontener.append(svg);
+}
+
+// --- Histogram cen z linią mediany i strefą okazji ---
+function wykresHistogram(kontener, h, mediana, prog) {
+  const W = Math.max(kontener.clientWidth, 280), H = 200, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img" });
+  const n = h.kosze.length, koniec = h.start + n * h.krok;
+  const X = c => M.l + (c - h.start) / (koniec - h.start) * pw;
+  const os = podzialka(0, Math.max(...h.kosze), 4, true, true);
+  const Y = v => M.t + ph - v / os.hi * ph;
+  if (prog != null && prog > h.start) {
+    const xp = Math.min(X(prog), M.l + pw);
+    sv("rect", { x: M.l, y: M.t, width: xp - M.l, height: ph, fill: "var(--zielony-tlo)", opacity: 0.6 }, svg);
+    sv("text", { x: M.l + 6, y: M.t + 12 }, svg).textContent = "strefa okazji";
+  }
+  for (const k of os.kreski) {
+    sv("line", { x1: M.l, x2: W - M.r, y1: Y(k), y2: Y(k), stroke: "var(--siatka)" }, svg);
+    sv("text", { x: M.l - 6, y: Y(k) + 4, "text-anchor": "end" }, svg).textContent = k;
+  }
+  const tip = dymek(kontener);
+  const szer = pw / n;
+  h.kosze.forEach((v, i) => {
+    const x = M.l + i * szer;
+    if (v > 0) slupek(x + 1, Y(v), Math.max(szer - 2, 1), Y(0) - Y(v), "var(--seria-1)", svg);
+    const traf = sv("rect", { x, y: M.t, width: szer, height: ph, fill: "transparent" }, svg);
+    const od = h.start + i * h.krok;
+    const pokaz = e => {
+      const r = svg.getBoundingClientRect();
+      const zakres = i === 0 ? `do ${zlK(od + h.krok)}` : i === n - 1 ? `od ${zlK(od)}` : `${zlOs(od)}–${zlK(od + h.krok)}`;
+      tip.pokaz((x + szer / 2) * r.width / W, e.clientY - r.top, zakres, [{ kolor: "var(--seria-1)", wartosc: String(v), nazwa: "ogłoszeń" }]);
+    };
+    traf.addEventListener("pointermove", pokaz);
+    traf.addEventListener("pointerdown", pokaz);
+    traf.addEventListener("pointerleave", () => tip.ukryj());
+  });
+  const etykiety = Math.max(2, Math.floor(pw / 80)), coIle = Math.max(1, Math.ceil(n / etykiety));
+  for (let i = 0; i <= n; i += coIle)
+    sv("text", { x: X(h.start + i * h.krok), y: H - 6, "text-anchor": "middle" }, svg).textContent = zlOs(h.start + i * h.krok);
+  if (mediana != null) {
+    const xm = X(mediana);
+    sv("line", { x1: xm, x2: xm, y1: M.t, y2: M.t + ph, stroke: "var(--tekst)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
+    sv("text", { x: xm + 5, y: M.t + 12, class: "etykieta-wartosci" }, svg).textContent = "mediana " + zlK(mediana);
+  }
+  kontener.append(svg);
+}
+
+function kafelek(wartosc, etykieta) {
+  const k = el("div", "kafelek");
+  k.append(el("div", "wartosc", wartosc), el("div", "etykieta", etykieta));
+  return k;
+}
+function karta(tytul, opis) {
+  const k = el("div", "karta");
+  k.append(el("h3", "", tytul));
+  if (opis) k.append(el("p", "opis", opis));
+  return k;
+}
+function tabela(naglowki, wiersze, klik) {
+  const t = el("table", "dane"), tr = el("tr");
+  naglowki.forEach(n => tr.append(el("th", "", n)));
+  t.append(tr);
+  wiersze.forEach((w, i) => {
+    const r = el("tr", klik ? "klik" : "");
+    w.forEach(c => r.append(el("td", "", c)));
+    if (klik) r.onclick = () => klik(i);
+    t.append(r);
+  });
+  const opak = el("div", "przewijane"); opak.append(t);
+  return opak;
+}
+
+let STAT = null, numerStat = 0;
+async function pobierzStatystyki() {
+  const nr = ++numerStat;
+  const p = new URLSearchParams({ zakladka: F.zakladka, pamiec: F.statPamiec || "" });
+  try {
+    const dane = await (await fetch("/api/statystyki?" + p, { cache: "no-store" })).json();
+    if (nr !== numerStat) return;
+    STAT = dane;
+    rysujStatystyki();
+  } catch (e) {}
+}
+
+function rysujStatystyki() {
+  const box = $("#widok-stat");
+  box.replaceChildren();
+  if (!STAT) return;
+  if (STAT.wersje) return rysujPorownanie(box);
+
+  const k = STAT.kafelki;
+  const wTxt = STAT.pamiec === "konsola" ? "" : STAT.pamiec;   // Switch nie ma wariantów
+  // Wybór pamięci – ceny różnych pamięci się nie mieszają
+  const chipy = el("div", "chipy");
+  chipy.hidden = !wTxt;
+  chipy.append((STAT.wariant || "Pamięć") + ":");
+  for (const [p, n] of STAT.pamieci) {
+    const b = el("button", p === STAT.pamiec ? "aktywna" : "", p + " ");
+    b.append(el("small", "", `(${n})`));
+    b.onclick = () => { F.statPamiec = p; zapiszFiltry(); pobierzStatystyki(); };
+    chipy.append(b);
+  }
+  box.append(chipy);
+
+  const kaf = el("div", "kafelki");
+  kaf.append(
+    kafelek(zlK(k.mediana), "mediana ceny teraz" + (wTxt ? ` (${wTxt})` : "")),
+    kafelek(zlK(k.prog_okazji), "próg okazji (−20%)"),
+    kafelek(String(k.aktywnych), "aktywnych ogłoszeń"),
+    kafelek(String(k.okazji), "taniej niż próg okazji"),
+    kafelek(zlK(k.mediana_zn), `mediana zniknętych (${STAT.historia_dni} dni)`),
+    kafelek(k.czas_dni == null ? "–" : dni(k.czas_dni), "zwykle wisiały przed zniknięciem"),
+    kafelek(k.srednia_bateria == null ? "–" : k.srednia_bateria + "%", `średnia bateria (podana w ${k.z_bateria} ogł.)`),
+    kafelek(k.aktywnych ? Math.round(k.z_pudelkiem / k.aktywnych * 100) + "%" : "–", "z pudełkiem"),
+  );
+  box.append(kaf);
+
+  const pierwszy = STAT.dni.length ? new Date(STAT.dni[0].dzien + "T12:00").toLocaleDateString("pl-PL") : null;
+  const uwagaHistorii = STAT.dni.length < 7
+    ? `Historia zbiera się od ${pierwszy || "dziś"} – każdy dzień dokłada punkt (${STAT.dni.length} z min. kilku potrzebnych do trendu).` : "";
+
+  // 1) Cena w czasie
+  const k1 = karta(`Cena w czasie – ${STAT.nazwa} ${wTxt}`,
+    "Mediana cen aktywnych ogłoszeń (ile ludzie chcą) i ogłoszeń, które danego dnia zniknęły z OLX (≈ za ile sprzedają).");
+  const serieCen = [
+    { nazwa: "aktywne (wystawione)", kolor: "var(--seria-1)", wartosc: d => d.mediana_akt, dopisek: d => ` · ${d.n_akt} ogł.` },
+    { nazwa: "zniknięte (≈ sprzedane)", kolor: "var(--seria-2)", wartosc: d => d.n_zn >= 3 ? d.mediana_zn : null, dopisek: d => ` · ${d.n_zn} ogł.` },
+  ];
+  k1.append(legenda(serieCen));
+  const w1 = el("div", "wykres"); k1.append(w1);
+  if (uwagaHistorii) k1.append(el("div", "uwaga", uwagaHistorii + " Linia zniknętych pojawia się dla dni z min. 3 zniknięciami."));
+  box.append(k1);
+  wykresLiniowy(w1, STAT.dni, serieCen);
+
+  // 2) Nowe i zniknięte dziennie
+  const k2 = karta("Ruch na rynku", "Ile ogłoszeń dziennie się pojawia i ile znika (sprzedaje się).");
+  const serieRuch = [
+    { nazwa: "nowe", kolor: "var(--seria-1)", wartosci: STAT.dni.map(d => d.nowe) },
+    { nazwa: "zniknięte", kolor: "var(--seria-2)", wartosci: STAT.dni.map(d => d.n_zn) },
+  ];
+  k2.append(legenda(serieRuch, true));
+  const w2 = el("div", "wykres"); k2.append(w2);
+  box.append(k2);
+  wykresSlupkowy(w2, STAT.dni.map(d => d.dzien), serieRuch);
+
+  // 3) Rozkład cen teraz
+  const k3 = karta(`Rozkład cen teraz – ${STAT.nazwa} ${wTxt}`,
+    "Ile aktywnych ogłoszeń jest w każdym przedziale cen. Zielone tło = poniżej progu okazji.");
+  const w3 = el("div", "wykres"); k3.append(w3);
+  box.append(k3);
+  if (STAT.histogram) wykresHistogram(w3, STAT.histogram, k.mediana, k.prog_okazji);
+  else w3.append(el("div", "pusto", "Za mało ogłoszeń tej pamięci."));
+
+  // Dane w tabeli (dostępność + dokładne liczby)
+  const det = el("details"); det.append(el("summary", "", "Dane dzienne w tabeli"));
+  det.append(tabela(["Dzień", "Mediana aktywnych", "Aktywnych", "Mediana zniknętych", "Zniknęło", "Nowe"],
+    STAT.dni.slice().reverse().map(d => [new Date(d.dzien + "T12:00").toLocaleDateString("pl-PL"), zlK(d.mediana_akt),
+      String(d.n_akt), d.n_zn ? zlK(d.mediana_zn) : "–", String(d.n_zn), String(d.nowe)])));
+  k1.append(det);
+}
+
+function rysujPorownanie(box) {
+  const k = karta("Porównanie produktów",
+    `Mediana dla najpopularniejszego wariantu (pamięci / rozmiaru), zniknięcia z ostatnich ${STAT.historia_dni} dni. Kliknij wiersz, żeby zobaczyć wykresy.`);
+  const wariantTxt = p => p === "konsola" ? "" : ` (${p})`;
+  k.append(tabela(
+    ["Produkt", "Aktywne", "Mediana", "Okazji", "Zniknęło", "Mediana zniknętych", "Zwykle wisiały", "Nowe dziś"],
+    STAT.wersje.map(w => {
+      const [p, m] = Object.entries(w.mediany).sort((a, b) => b[1][1] - a[1][1])[0] || [];
+      const zn = p && w.mediany_zn[p];
+      return [w.nazwa, String(w.aktywnych), m ? zlK(m[0]) + wariantTxt(p) : "–", String(w.okazji), String(w.zniknietych),
+        zn ? zlK(zn[0]) : "–", w.czas_dni == null ? "–" : dni(w.czas_dni), String(w.nowe_dzis)];
+    }),
+    i => { F.zakladka = STAT.wersje[i].klucz; F.statPamiec = ""; zapiszFiltry(); rysujStan(); odswiezWidok(); }));
+  box.append(k);
+}
+
+function odswiezWidok() {
+  if (F.widok === "statystyki") pobierzStatystyki();
+  else pobierzListe();
+}
+let opoznienieResize;
+window.addEventListener("resize", () => {
+  clearTimeout(opoznienieResize);
+  opoznienieResize = setTimeout(() => { if (F.widok === "statystyki") rysujStatystyki(); }, 200);
+});
+
+// ---------- komunikacja z programem ----------
+let ostatnioSprawdzono = null;
+async function pobierzStan() {
+  try {
+    STAN = await (await fetch("/api/stan", { cache: "no-store" })).json();
+    rysujStan();
+    const znacznik = STAN.sprawdzono + "|" + STAN.status;
+    if (znacznik !== ostatnioSprawdzono) { ostatnioSprawdzono = znacznik; odswiezWidok(); }
+  } catch (e) {
+    $("#status").textContent = "Brak połączenia z programem – czy jest uruchomiony? (start.bat)";
+  }
+}
+
+let numerZapytania = 0;
+async function pobierzListe() {
+  const nr = ++numerZapytania;
+  const p = new URLSearchParams({ zakladka: F.zakladka, widok: F.widok, pamiec: F.pamiec, km: F.km,
+    bateria: F.bateria, pudelko: F.pudelko ? 1 : "", prywatne: F.prywatne ? 1 : "",
+    okazje: F.okazje ? 1 : "", ryzyko: F.ryzyko ? 1 : "", sort: F.sort, limit: LIMIT });
+  try {
+    const dane = await (await fetch("/api/oferty?" + p, { cache: "no-store" })).json();
+    if (nr !== numerZapytania) return;   // w międzyczasie zmieniono filtry
+    LISTA = dane;
+    rysujListe();
+  } catch (e) {}
+}
+
+$("#odswiez").onclick = async () => {
+  $("#odswiez").disabled = true;
+  try {
+    const r = await (await fetch("/api/odswiez", naglowkiPost)).json();
+    $("#status").textContent = r.komunikat;
+  } catch (e) {}
+  setTimeout(pobierzStan, 1500);
+};
+
+ustawPolaFiltrow();
+pobierzStan();
+setInterval(pobierzStan, 15000);
+setInterval(rysujStatus, 10000);
+</script>
+</body>
+</html>

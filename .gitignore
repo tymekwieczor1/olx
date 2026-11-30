@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.env
+widziane_ogloszenia.json
+widziane_ogloszenia.tmp
+oferty.json
+oferty.tmp
+historia.db
+historia.db-journal
+okazje.log*
+*.zip
