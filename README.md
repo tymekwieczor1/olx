@@ -23,6 +23,12 @@ Monitor okazji z OLX z historią ogłoszeń i prostym panelem w przeglądarce. �
 | `zatrzymaj.bat` | Zatrzymuje program (autostart zostaje). |
 | `instalacja.bat` | Instalacja na nowym komputerze: środowisko, zasilanie, autostart (uruchom jako administrator). |
 | `polacz_z_github.bat` | Jednorazowo: podpina program pod GitHuba – od tej pory sam się aktualizuje. |
+| `tailscale_panel.bat` | Jednorazowo: udostępnia panel w prywatnej sieci Tailscale (dostęp z telefonu spoza domu). |
+
+## Panel poza domem (Tailscale)
+1. Na komputerze z programem i na telefonie zainstaluj Tailscale i zaloguj się tym samym kontem.
+2. Na komputerze z programem uruchom `tailscale_panel.bat` – pokaże adres `https://<komputer>.<siec>.ts.net`.
+3. Ten adres otwieraj na telefonie (z włączonym Tailscale) z dowolnego miejsca. Widzą go tylko Twoje urządzenia.
 
 Panel: http://localhost:8765. Program działa tylko wtedy, gdy komputer jest włączony
 (w uśpieniu nie sprawdza OLX, a po wybudzeniu sam rusza dalej).
