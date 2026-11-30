@@ -1216,6 +1216,16 @@ def powiadom_o_starcie():
             time.sleep(30)
 
 
+def wersja_programu():
+    """Np. 'b0e6434 · 30.11 15:20' – numer i data ostatniej zmiany (pokazywane w panelu)."""
+    kod, w = git("log", "-1", "--format=%h · %cd", "--date=format:%d.%m %H:%M")
+    return w if kod == 0 else "?"
+
+
+WERSJA_PROGRAMU = None   # ustawiane przy starcie (git nie musi być wywoływany przy każdym odświeżeniu)
+SPRAWDZ_AKTUALIZACJE = threading.Event()
+
+
 def aktualizator():
     """Wątek w tle: co AKTUALIZACJA_CO_MINUT sprawdza GitHuba; po aktualizacji restartuje program."""
     time.sleep(60)            # najpierw niech program spokojnie wystartuje
@@ -1228,7 +1238,9 @@ def aktualizator():
                     uruchom_ponownie()
         except Exception as e:
             loguj(f"  [!] Błąd aktualizacji: {e!r}")
-        time.sleep(AKTUALIZACJA_CO_MINUT * 60)
+        if SPRAWDZ_AKTUALIZACJE.wait(AKTUALIZACJA_CO_MINUT * 60):   # przycisk w panelu = sprawdź od razu
+            SPRAWDZ_AKTUALIZACJE.clear()
+            loguj("Sprawdzam aktualizacje (na żądanie z panelu)…")
 
 
 # ---------------------------------- panel ----------------------------------
@@ -1245,7 +1257,7 @@ def stan_panelu():
         wersje[klucz] = w
     with BLOKADA:
         return {
-            "kolejnosc": KOLEJNOSC, "wersje": wersje,
+            "kolejnosc": KOLEJNOSC, "wersje": wersje, "wersja_programu": WERSJA_PROGRAMU,
             "status": DANE["status"], "sprawdzono": DANE["sprawdzono"], "nastepne": DANE["nastepne"],
             "alerty": DANE["alerty"], "log": DANE["log"],
             "ustawienia": {"prog_okazji": PROG_OKAZJI, "prog_podejrzane": PROG_PODEJRZANE,
@@ -1388,6 +1400,11 @@ class Panel(BaseHTTPRequestHandler):
                 return self._wyslij({"ok": False, "komunikat": "Sprawdzono przed chwilą – odczekaj minutę."})
             ODSWIEZ_TERAZ.set()
             return self._wyslij({"ok": True, "komunikat": "Sprawdzam…"})
+        if self.path == "/api/aktualizuj":
+            if not (W_TLE and AKTUALIZACJA_CO_MINUT and (FOLDER / ".git").exists()):
+                return self._wyslij({"ok": False, "komunikat": "Samoaktualizacja działa tylko w programie w tle podpiętym pod GitHuba."})
+            SPRAWDZ_AKTUALIZACJE.set()
+            return self._wyslij({"ok": True, "komunikat": "Sprawdzam GitHuba… jeśli jest nowa wersja, program zrestartuje się za chwilę."})
         if self.path == "/api/zakoncz":
             self._wyslij({"ok": True, "komunikat": "Zamykam program."})
             loguj("Program zatrzymany na żądanie.")
@@ -1406,8 +1423,10 @@ def main():
             webbrowser.open(adres)
         return
 
+    global WERSJA_PROGRAMU
+    WERSJA_PROGRAMU = wersja_programu()
     otworz_baze()
-    loguj(f"Start programu{' (w tle)' if W_TLE else ''}. Panel: {adres}")
+    loguj(f"Start programu{' (w tle)' if W_TLE else ''}, wersja {WERSJA_PROGRAMU}. Panel: {adres}")
     threading.Thread(target=monitor, daemon=True).start()
     if W_TLE and AKTUALIZACJA_CO_MINUT:
         threading.Thread(target=aktualizator, daemon=True).start()
