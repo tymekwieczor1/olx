@@ -21,6 +21,8 @@ Monitor okazji z OLX z historią ogłoszeń i prostym panelem w przeglądarce. �
 | `autostart_wlacz.bat` | Program działa cały czas w tle (bez okna) i startuje razem z Windowsem. |
 | `autostart_wylacz.bat` | Usuwa z autostartu i zatrzymuje program. |
 | `zatrzymaj.bat` | Zatrzymuje program (autostart zostaje). |
+| `instalacja.bat` | Instalacja na nowym komputerze: środowisko, zasilanie, autostart (uruchom jako administrator). |
+| `polacz_z_github.bat` | Jednorazowo: podpina program pod GitHuba – od tej pory sam się aktualizuje. |
 
 Panel: http://localhost:8765. Program działa tylko wtedy, gdy komputer jest włączony
 (w uśpieniu nie sprawdza OLX, a po wybudzeniu sam rusza dalej).
@@ -38,6 +40,15 @@ Gdy sprzedający ich nie poda, panel pokazuje „?”.
 ## Ustawienia
 Na górze `okazje_olx.py`: `WERSJE` (iPhone'y), `ZEGARKI`, `KONSOLE`, progi okazji, `CO_ILE_SEKUND`, `PELNY_CO_GODZIN`,
 `SKAD` (punkt, od którego liczona jest odległość), `PORT`. Po zmianie: `zatrzymaj.bat`, potem `start.bat`.
+
+## Instalacja na innym komputerze i aktualizacje
+1. Zainstaluj Pythona (python.org, zaznacz „Add python.exe to PATH”) i Gita (git-scm.com).
+2. Przenieś folder (z plikami `.env` i `historia.db`) i uruchom `instalacja.bat` jako administrator.
+3. Uruchom `polacz_z_github.bat` i wklej adres prywatnego repozytorium.
+
+Od tej chwili program sam co 30 minut (`AKTUALIZACJA_CO_MINUT`) sprawdza GitHuba, pobiera poprawki,
+w razie potrzeby doinstalowuje biblioteki, restartuje się i wysyła wiadomość na Telegram.
+`historia.db`, `.env` i dziennik nie trafiają do repozytorium – zostają na komputerze.
 
 ## Powiadomienia na telefon (Telegram, opcjonalnie)
 Skopiuj `.env.example` jako `.env` i wpisz token bota oraz chat id
