@@ -1028,7 +1028,7 @@ const TYPY = {
   iphone: {
     warianty: ["64GB", "128GB", "256GB", "512GB", "1TB", "2TB"], wariant: "Pamięć", bateria: true,
     stan: ["Ekran", "Ramka (boki)", "Tył (szkło)", "Aparaty (obiektywy)"],
-    sprawnosc: ["Face ID", "Aparaty i lampa błyskowa", "Głośniki i mikrofony", "Przyciski i wibracja",
+    sprawnosc: ["Ekran dotykowy", "Face ID", "Aparaty i lampa błyskowa", "Głośniki i mikrofony", "Przyciski i wibracja",
                 "Ładowanie (kabel i MagSafe)", "Wi-Fi, Bluetooth, zasięg"],
     pewnosc: [["Wylogowany z iCloud, bez blokad", true], ["Bez simlocka – działa w każdej sieci", true],
               ["Oryginalne części – brak komunikatów w Ustawieniach", true], ["Nigdy nienaprawiany", true]],
@@ -1055,6 +1055,33 @@ const TYPY = {
              ["Joy-Con Grip", true], ["Paski do Joy-Conów", false], ["Etui", false]],
   },
 };
+// Opis testu w ogłoszeniu – co dokładnie sprawdzono (w formularzu krótka nazwa, w ogłoszeniu pełny opis)
+const OPIS_TESTU = {
+  "Face ID": "Face ID – rozpoznawanie twarzy działa szybko i za każdym razem",
+  "Aparaty i lampa błyskowa": "Aparaty – wszystkie obiektywy: ostrość, autofocus, stabilizacja, nagrywanie wideo, lampa błyskowa",
+  "Głośniki i mikrofony": "Audio – głośniki (rozmowa i multimedia), wszystkie mikrofony, tryb głośnomówiący",
+  "Przyciski i wibracja": "Przyciski – zasilanie, głośność, przełącznik/Przycisk czynności, wibracja (Taptic Engine)",
+  "Ładowanie (kabel i MagSafe)": "Ładowanie – przewodowe oraz bezprzewodowe/MagSafe",
+  "Wi-Fi, Bluetooth, zasięg": "Łączność – Wi-Fi, Bluetooth, GPS, zasięg i dane komórkowe",
+  "Ekran dotykowy": "Ekran – dotyk na całej powierzchni, bez martwych pikseli, przebarwień i wypaleń; True Tone i jasność automatyczna",
+  "Pomiar tętna i czujniki": "Czujniki – pomiar tętna, tlen we krwi/EKG (zależnie od modelu), wykrywanie nadgarstka",
+  "Koronka i przycisk boczny": "Koronka Digital Crown i przycisk boczny – płynna praca, bez zacięć",
+  "Ładowanie": "Ładowanie – ładuje się prawidłowo, bateria trzyma bez nagłych spadków",
+  "Głośnik i mikrofon": "Audio – głośnik i mikrofon (rozmowa, Siri, powiadomienia)",
+  "Joy-Cony bez driftu": "Joy-Cony – gałki bez driftu, wszystkie przyciski, wibracje, łączenie z konsolą",
+  "Podłączenie do TV przez stację": "Tryb TV – obraz i dźwięk przez stację dokującą",
+  "Czytnik kart z grami": "Czytnik kart – gry uruchamiają się poprawnie",
+  "Głośniki i gniazdo słuchawkowe": "Audio – głośniki i gniazdo słuchawkowe",
+  "Cichy wentylator": "Chłodzenie – wentylator pracuje cicho, konsola się nie przegrzewa",
+};
+const OPIS_PEWNOSCI = {
+  "Wylogowany z iCloud, bez blokad": "Wylogowany z iCloud, funkcja „Znajdź” wyłączona – bez blokady aktywacji",
+  "Bez simlocka – działa w każdej sieci": "Bez simlocka – działa w każdej sieci",
+  "Oryginalne części – brak komunikatów w Ustawieniach": "Oryginalne części – zweryfikowane w Ustawieniach (historia części i serwisu bez zastrzeżeń)",
+  "Nigdy nienaprawiany": "Nigdy nienaprawiany i nieotwierany",
+  "Nigdy nienaprawiana": "Nigdy nienaprawiana i nieotwierana",
+  "Rozparowany z iPhone'em, bez blokady aktywacji": "Rozparowany z iPhone'em – bez blokady aktywacji",
+};
 const typProduktu = k => { const g = STAN.wersje[k]?.grupa || ""; return g.startsWith("iPhone") ? "iphone" : g === "Apple Watch" ? "watch" : "switch"; };
 
 let G = null;   // stan formularza
@@ -1070,6 +1097,11 @@ function wczytajGenerator() {
   try { G = JSON.parse(localStorage.getItem("okazje-generator") || "null"); } catch (e) { G = null; }
   const start = STAN.kolejnosc.includes(F.zakladka) ? F.zakladka : STAN.kolejnosc[0];
   if (!G || !STAN.kolejnosc.includes(G.klucz)) G = domyslnyGenerator(start);
+  // nowe pozycje dodane w kolejnych wersjach programu – dokładamy do zapisanego formularza
+  const d = domyslnyGenerator(G.klucz);
+  for (const p of ["stan", "sprawnosc", "pewnosc", "zestaw"])
+    G[p] = Object.fromEntries(Object.keys(d[p]).map(k => [k, k in (G[p] || {}) ? G[p][k] : d[p][k]]));
+  for (const p of Object.keys(d)) if (!(p in G)) G[p] = d[p];
 }
 const zapiszGenerator = () => { try { localStorage.setItem("okazje-generator", JSON.stringify(G)); } catch (e) {} };
 
@@ -1108,12 +1140,23 @@ function tekstOgloszenia() {
 
   if (bat != null) {
     sekcja("🔋 BATERIA");
-    L.push(`${kwadraty(poziomBaterii(bat))}  Kondycja baterii: ${bat}%`);
+    L.push(`${kwadraty(poziomBaterii(bat))}  Kondycja baterii: ${bat}%` +
+           (typProduktu(G.klucz) === "iphone" ? " (odczyt z Ustawienia → Bateria)" : ""));
   }
 
-  sekcja("✅ SPRAWNOŚĆ");
-  for (const [co, ok] of Object.entries(G.sprawnosc)) L.push(`${ok ? "✅" : "❌"} ${co}`);
-  for (const [co, ok] of Object.entries(G.pewnosc)) if (ok) L.push(`✅ ${co}`);
+  sekcja("🔧 DIAGNOSTYKA – SPRAWDZONE PUNKT PO PUNKCIE");
+  const ok = Object.entries(G.sprawnosc).filter(([, v]) => v).map(([k]) => k);
+  const zle = Object.entries(G.sprawnosc).filter(([, v]) => !v).map(([k]) => k);
+  const Rzecz = rzecz[0].toUpperCase() + rzecz.slice(1);
+  L.push(zle.length ? "Przed wystawieniem przetestowałem wszystkie funkcje:" :
+         `${Rzecz} przeszedł${rzecz === "konsola" ? "a" : ""} przed wystawieniem pełny test funkcji – wszystko działa prawidłowo:`);
+  for (const co of ok) L.push(`✅ ${OPIS_TESTU[co] || co}`);
+  for (const co of zle) L.push(`❌ ${co} – nie działa (uwzględnione w cenie)`);
+  const pew = Object.entries(G.pewnosc).filter(([, v]) => v).map(([k]) => k);
+  if (pew.length) {
+    sekcja("🛡️ BEZPIECZNY ZAKUP");
+    for (const co of pew) L.push(`✅ ${OPIS_PEWNOSCI[co] || co}`);
+  }
 
   const zestaw = Object.entries(G.zestaw).filter(([, v]) => v).map(([k]) => k);
   if (G.gry.trim()) zestaw.push("Gry: " + G.gry.trim());
@@ -1124,7 +1167,7 @@ function tekstOgloszenia() {
   sekcja("🚚 ODBIÓR I WYSYŁKA");
   if (G.odbior) L.push(`📍 Odbiór osobisty: ${G.miasto || "do uzgodnienia"}`);
   if (G.wysylka) L.push("📦 Wysyłka z Przesyłką OLX (zapłata przez OLX – bezpiecznie dla obu stron)");
-  if (G.sprawdzenie && G.odbior) L.push("🤝 Przy odbiorze możesz spokojnie sprawdzić sprzęt");
+  if (G.sprawdzenie && G.odbior) L.push("🤝 Przy odbiorze możesz spokojnie wszystko sprawdzić – chętnie pokażę testy na miejscu");
 
   L.push("", linia);
   if (G.cena) L.push(`💰 Cena: ${(+G.cena).toLocaleString("pl-PL")} zł${G.negocjacja ? " – do rozsądnej negocjacji" : ""}`);
