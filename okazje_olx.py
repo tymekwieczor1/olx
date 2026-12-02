@@ -80,7 +80,9 @@ ZEGARKI = ["ultra", "ultra 2", "ultra 3", "series 9", "series 10", "series 11", 
 KONSOLE = ["oled", "standard", "lite", "2"]
 
 PROG_OKAZJI = 0.80           # okazja = cena <= 80% mediany
+PROG_SUPER = 0.70            # cena <= 70% mediany -> "🔥🔥 SUPER OKAZJA" na Telegramie
 PROG_PODEJRZANE = 0.55       # poniżej 55% mediany -> ostrzeżenie "możliwe oszustwo"
+PODSUMOWANIE_O = 21          # o której wysłać na Telegram podsumowanie dnia (None = nie wysyłaj)
 MIN_DO_MEDIANY = 5           # ile ogłoszeń musi być w grupie, żeby liczyć jej medianę
 
 CO_ILE_SEKUND = 300          # szybkie sprawdzenie nowych ogłoszeń (nie schodź poniżej ~3 min)
@@ -751,6 +753,11 @@ CREATE TABLE IF NOT EXISTS dzienne (
     nowe INTEGER,                       -- ile nowych ogłoszeń pojawiło się tego dnia
     PRIMARY KEY (dzien, klucz, pamiec)
 );
+-- Powiadomienia wysłane na Telegram (do "okazja zniknęła" i podsumowania dnia)
+CREATE TABLE IF NOT EXISTS wyslane (id TEXT, czas TEXT, cena REAL, msg INTEGER, zamkniete INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS wyslane_id ON wyslane(id);
+-- Ogłoszenia oznaczone na Telegramie jako "nie interesuje" – bez kolejnych powiadomień
+CREATE TABLE IF NOT EXISTS ukryte (id TEXT PRIMARY KEY, czas TEXT);
 """
 POLA = ["klucz", "pamiec", "tytul", "url", "miasto", "km", "bateria", "pudelko", "ladowarka", "stan",
         "wysylka", "firma", "negocjacja", "foto", "opis", "dodane", "cena", "ryzyko"]
@@ -953,7 +960,158 @@ def mediana_dla(klucz, pamiec):
 
 # ------------------------------- powiadomienia -------------------------------
 
-def powiadom(o, mediana, naglowek, dopisek=""):
+def telegram(metoda, czas=15, **dane):
+    """Wywołuje API bota. Zwraca pole "result" albo None (brak Telegrama / błąd)."""
+    if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+        return None
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/{metoda}", json=dane, timeout=czas)
+        odp = r.json()
+    except Exception as e:
+        if metoda != "getUpdates":
+            loguj(f"  [!] Telegram ({metoda}): {e!r}"[:300])
+        return None
+    if not odp.get("ok"):
+        if metoda != "getUpdates":
+            loguj(f"  [!] Telegram ({metoda}): {odp.get('description')}"[:300])
+        return None
+    return odp.get("result")
+
+
+def wyslij(tekst, przyciski=None, cicho=False, odpowiedz_na=None, podglad=True):
+    """Wiadomość do właściciela bota. Zwraca jej numer (do odpowiedzi i edycji) albo None."""
+    dane = {"chat_id": TELEGRAM_CHAT_ID, "text": tekst[:4000], "disable_notification": cicho}
+    if przyciski:
+        dane["reply_markup"] = {"inline_keyboard": przyciski}
+    if odpowiedz_na:
+        dane["reply_parameters"] = {"message_id": odpowiedz_na, "allow_sending_without_reply": True}
+    if not podglad:
+        dane["link_preview_options"] = {"is_disabled": True}
+    wynik = telegram("sendMessage", **dane)
+    return wynik.get("message_id") if wynik else None
+
+
+# --- filtry powiadomień (ustawiane w panelu: 🔔 powiadomienia) ---
+FILTR_POWIADOMIEN_DOMYSLNY = {"km": None, "wysylka": False, "bateria": None, "prywatne": False,
+                              "pudelko": False, "produkty": []}       # produkty [] = wszystkie
+
+
+def filtr_powiadomien():
+    try:
+        zapisany = json.loads(stan_get("filtr_powiadomien") or "{}")
+    except ValueError:
+        zapisany = {}
+    return {**FILTR_POWIADOMIEN_DOMYSLNY, **{k: v for k, v in zapisany.items() if k in FILTR_POWIADOMIEN_DOMYSLNY}}
+
+
+def zapisz_filtr_powiadomien(dane):
+    def liczba(x, od, do):
+        try:
+            return min(max(float(x), od), do) if x not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+    f = {"km": liczba(dane.get("km"), 0, 1000), "bateria": liczba(dane.get("bateria"), 0, 100),
+         "wysylka": bool(dane.get("wysylka")), "prywatne": bool(dane.get("prywatne")),
+         "pudelko": bool(dane.get("pudelko")),
+         "produkty": [k for k in dane.get("produkty") or [] if k in PRODUKT]}
+    if set(f["produkty"]) == set(KOLEJNOSC):
+        f["produkty"] = []
+    stan_set("filtr_powiadomien", json.dumps(f, ensure_ascii=False))
+    loguj(f"Zmieniono filtry powiadomień: {opis_filtra(f)}")
+    return f
+
+
+def odbior_ok(o, km, wysylka):
+    """Odległość + wysyłka: "do X km lub z wysyłką OLX" (bez km i z wysyłką: tylko z wysyłką)."""
+    blisko = km is not None and o["km"] is not None and o["km"] <= km
+    if wysylka:
+        return bool(o["wysylka"]) or blisko
+    return km is None or blisko
+
+
+def pasuje_do_powiadomien(o, f):
+    if f["produkty"] and o["klucz"] not in f["produkty"]:
+        return False
+    if not odbior_ok(o, f["km"], f["wysylka"]):
+        return False
+    # bateria: ogłoszenia, w których jej nie podano, przechodzą (często to dobre oferty)
+    if f["bateria"] and o["bateria"] is not None and o["bateria"] < f["bateria"]:
+        return False
+    if f["prywatne"] and o["firma"]:
+        return False
+    if f["pudelko"] and o["pudelko"] != "tak":
+        return False
+    return True
+
+
+def opis_filtra(f):
+    czesci = []
+    if f["km"] is not None:
+        czesci.append(f"do {f['km']:.0f} km" + (" lub z wysyłką OLX" if f["wysylka"] else ""))
+    elif f["wysylka"]:
+        czesci.append("tylko z wysyłką OLX")
+    if f["bateria"]:
+        czesci.append(f"bateria od {f['bateria']:.0f}% (lub nie podana)")
+    if f["prywatne"]:
+        czesci.append("bez firm")
+    if f["pudelko"]:
+        czesci.append("z pudełkiem")
+    if f["produkty"]:
+        czesci.append(f"{len(f['produkty'])} z {len(KOLEJNOSC)} produktów")
+    return ", ".join(czesci) or "bez ograniczeń (wszystkie okazje)"
+
+
+def pauza_do():
+    d = do_daty(stan_get("pauza_do"))
+    return d if d and d > datetime.now() else None
+
+
+def ukryte(id_):
+    with BLOKADA_DB:
+        return baza.execute("SELECT 1 FROM ukryte WHERE id=?", (id_,)).fetchone() is not None
+
+
+# --- treść powiadomienia ---
+ADRES_PANELU = None      # adres panelu przez Tailscale (zapamiętywany, gdy otworzysz go z telefonu)
+
+
+def adres_panelu():
+    return ADRES_PANELU or stan_get("adres_panelu")
+
+
+def zapamietaj_adres_panelu(host):
+    """Panel otwarty przez Tailscale (…ts.net) – zapamiętujemy adres do przycisku "📊 Statystyki"."""
+    global ADRES_PANELU
+    host = (host or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9.-]+\.ts\.net", host):
+        return
+    adres = f"https://{host}"
+    if adres != ADRES_PANELU:
+        ADRES_PANELU = adres
+        if stan_get("adres_panelu") != adres:
+            stan_set("adres_panelu", adres)
+
+
+def cena_sprzedazy(klucz, pamiec):
+    """Mediana cen ogłoszeń, które zniknęły (≈ za ile to się sprzedaje), albo None."""
+    with BLOKADA:
+        m = (MEDIANY.get(klucz) or {}).get("mediany_zn", {}).get(pamiec)
+    return m[0] if m else None
+
+
+def przyciski_oferty(o, ukryta=False):
+    rzad = []
+    adres = adres_panelu()
+    if adres:
+        q = {"widok": "statystyki", "zakladka": o["klucz"], "pamiec": o["pamiec"]}
+        rzad.append({"text": "📊 Statystyki",
+                     "url": f"{adres}/?" + "&".join(f"{k}={quote(v)}" for k, v in q.items())})
+    rzad.append({"text": "🙈 Ukryte (cofnij)", "callback_data": f"pokaz:{o['id']}"} if ukryta
+                else {"text": "🙈 Nie interesuje", "callback_data": f"ukryj:{o['id']}"})
+    return [rzad]
+
+
+def tekst_powiadomienia(o, mediana, naglowek, dopisek=""):
     nazwa = nazwa_klucza(o["klucz"])
     szczegoly = []
     if PRODUKT.get(o["klucz"], {}).get("bateria", True):
@@ -967,21 +1125,264 @@ def powiadom(o, mediana, naglowek, dopisek=""):
     gdzie = o["miasto"] + (f" ({o['km']} km)" if o["km"] is not None else "")
     taniej = (1 - o["cena"] / mediana) * 100
     wariant = "" if o["pamiec"] == "konsola" else f" {o['pamiec']}"
-    tekst = (f"{naglowek}: {nazwa}{wariant}\n"
-             f"{o['tytul']}\n"
-             f"{o['cena']:.0f} zł{dopisek}  (mediana {mediana:.0f} zł{' dla' + wariant if wariant else ''}, {taniej:.0f}% taniej)\n"
-             f"{' · '.join(szczegoly)}\n"
-             f"📍 {gdzie}\n{o['url']}")
+    linie = [f"{naglowek}: {nazwa}{wariant}", o["tytul"],
+             f"{o['cena']:.0f} zł{dopisek}  (mediana {mediana:.0f} zł, {taniej:.0f}% taniej)"]
+    sprzedaz = cena_sprzedazy(o["klucz"], o["pamiec"])
+    if sprzedaz:
+        zysk = sprzedaz - o["cena"]
+        linie.append(f"💰 ~{zysk:.0f} zł zarobku – sprzedają się zwykle za {sprzedaz:.0f} zł" if zysk > 0
+                     else f"💰 sprzedają się zwykle za {sprzedaz:.0f} zł – mało zarobku")
+    linie += [" · ".join(szczegoly), f"📍 {gdzie}", o["url"]]
+    return "\n".join(l for l in linie if l)
+
+
+def powiadom(o, mediana, naglowek, dopisek=""):
+    tekst = tekst_powiadomienia(o, mediana, naglowek, dopisek)
     loguj(tekst)
     with BLOKADA:
         DANE["alerty"].insert(0, {"czas": teraz_iso(), "naglowek": naglowek, "id": o["id"]})
         del DANE["alerty"][50:]
-    if TELEGRAM_TOKEN and TELEGRAM_CHAT_ID:
-        try:
-            requests.post(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-                          data={"chat_id": TELEGRAM_CHAT_ID, "text": tekst}, timeout=10)
-        except Exception as e:
-            loguj(f"  [!] Telegram nie wysłał wiadomości: {e}")
+    if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID) or ukryte(o["id"]):
+        return
+    if not pasuje_do_powiadomien(o, filtr_powiadomien()):
+        loguj("  (bez powiadomienia na Telegram – nie pasuje do filtrów powiadomień)")
+        return
+    if pauza_do():
+        loguj("  (bez powiadomienia na Telegram – powiadomienia wstrzymane)")
+        return
+    msg = wyslij(tekst, przyciski_oferty(o))
+    if msg:
+        with BLOKADA_DB:
+            baza.execute("INSERT INTO wyslane (id, czas, cena, msg) VALUES (?, ?, ?, ?)",
+                         (o["id"], teraz_iso(), o["cena"], msg))
+            baza.commit()
+
+
+def kiedy(iso):
+    """'14:05' (dziś), 'wczoraj 14:05' albo '01.12 14:05'."""
+    d = do_daty(iso)
+    if not d:
+        return "?"
+    dni_temu = (datetime.now().date() - d.date()).days
+    dzien = "" if dni_temu == 0 else "wczoraj " if dni_temu == 1 else d.strftime("%d.%m ")
+    return dzien + d.strftime("%H:%M")
+
+
+def ile_czasu(sekundy):
+    m = max(0, round(sekundy / 60))
+    if m < 60:
+        return f"{m} min"
+    if m < 48 * 60:
+        return f"{m // 60} godz." + (f" {m % 60} min" if m % 60 and m < 600 else "")
+    return f"{m // 1440} dni"
+
+
+def zglos_znikniete(ids):
+    """Okazje, o których było powiadomienie, a które właśnie zniknęły z OLX – krótka, cicha
+    odpowiedź na tamto powiadomienie: ile przetrwały, czyli jak szybko trzeba reagować."""
+    if not ids or not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+        return
+    with BLOKADA_DB:
+        wiersze = baza.execute(
+            f"SELECT w.id AS wid, MIN(w.czas) AS powiadomienie, MAX(w.msg) AS msg, o.* FROM wyslane w "
+            f"JOIN ogloszenia o ON o.id = w.id WHERE w.zamkniete = 0 AND w.id IN ({','.join('?' * len(ids))}) "
+            f"GROUP BY w.id", list(ids)).fetchall()
+        baza.executemany("UPDATE wyslane SET zamkniete=1 WHERE id=?", [(w["wid"],) for w in wiersze])
+        baza.commit()
+    if pauza_do():
+        return
+    for w in wiersze:
+        wariant = "" if w["pamiec"] == "konsola" else f" {w['pamiec']}"
+        pow_, ost, wyst = do_daty(w["powiadomienie"]), do_daty(w["ostatnio"]), do_daty(w["dodane"])
+        linie = [f"⏱ Zniknęła z OLX: {nazwa_klucza(w['klucz'])}{wariant} za {w['cena']:.0f} zł"]
+        if pow_ and ost:
+            linie.append(f"Ostatnio widziana {kiedy(w['ostatnio'])}"
+                         + (f" – {ile_czasu((ost - pow_).total_seconds())} po powiadomieniu" if ost > pow_
+                            else " – zaraz po powiadomieniu"))
+        if wyst and ost and ost > wyst:
+            linie.append(f"Od wystawienia ({kiedy(w['dodane'])}) przetrwała ok. "
+                         f"{ile_czasu((ost - wyst).total_seconds())}.")
+        wyslij("\n".join(linie), cicho=True, odpowiedz_na=w["msg"], podglad=False)
+
+
+# --- podsumowanie dnia ---
+def podsumowanie_dnia():
+    dzis = datetime.now().strftime("%Y-%m-%d")
+    tydzien_temu = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+    with BLOKADA_DB:
+        nowe = baza.execute("SELECT klucz, pamiec, cena, ryzyko FROM ogloszenia "
+                            "WHERE z_importu=0 AND pierwszy_raz LIKE ?", (dzis + "%",)).fetchall()
+        znikniete = baza.execute("SELECT klucz, pamiec, cena FROM ogloszenia WHERE zniknelo LIKE ?",
+                                 (dzis + "%",)).fetchall()
+        wyslanych = baza.execute("SELECT COUNT(DISTINCT id) FROM wyslane WHERE czas LIKE ?",
+                                 (dzis + "%",)).fetchone()[0]
+        start = baza.execute("SELECT MIN(dzien) FROM dzienne WHERE dzien >= ?", (tydzien_temu,)).fetchone()[0]
+        dzienne = lambda dzien: {(w["klucz"], w["pamiec"]): w for w in baza.execute(
+            "SELECT klucz, pamiec, mediana_akt, n_akt FROM dzienne WHERE dzien=?", (dzien,))}
+        teraz_d, wtedy_d = dzienne(dzis), dzienne(start) if start else {}
+
+    def okazja(w):
+        m = mediana_dla(w["klucz"], w["pamiec"])
+        return bool(m) and not w["ryzyko"] and w["cena"] <= m * PROG_OKAZJI
+
+    wariant = lambda p: "" if p == "konsola" else f" {p}"
+    linie = [f"📊 Podsumowanie dnia {datetime.now():%d.%m}",
+             f"🆕 Nowe ogłoszenia: {len(nowe)} · okazji wśród nich: {sum(map(okazja, nowe))}"
+             f" · powiadomień: {wyslanych}",
+             f"✅ Zniknęło (≈ sprzedane): {len(znikniete)}"]
+
+    grupy = {}
+    for w in znikniete:
+        if w["pamiec"] != "?":
+            grupy.setdefault((w["klucz"], w["pamiec"]), []).append(w["cena"])
+    najczesciej = sorted(grupy.items(), key=lambda x: -len(x[1]))[:5]
+    if najczesciej:
+        linie.append("\nNajczęściej znikały:")
+        linie += [f"• {nazwa_klucza(k)}{wariant(p)} – {len(c)} szt., mediana {statistics.median(c):.0f} zł"
+                  for (k, p), c in najczesciej]
+
+    if start and start < dzis:
+        zmiany = []
+        for klucz_p, t in teraz_d.items():
+            s = wtedy_d.get(klucz_p)
+            if klucz_p[1] == "?":
+                continue
+            if s and t["n_akt"] >= 15 and s["n_akt"] >= 15 and s["mediana_akt"] and t["mediana_akt"]:
+                zmiana = t["mediana_akt"] / s["mediana_akt"] - 1
+                if abs(zmiana) >= 0.02:
+                    zmiany.append((zmiana, klucz_p, s["mediana_akt"], t["mediana_akt"]))
+        zmiany.sort(key=lambda x: -abs(x[0]))
+        linie.append(f"\n📈 Ceny od {start[8:10]}.{start[5:7]} (mediana wystawionych):")
+        linie += ([f"• {nazwa_klucza(k)}{wariant(p)}: {a:.0f} → {b:.0f} zł ({z * 100:+.0f}%)"
+                   for z, (k, p), a, b in zmiany[:6]] or ["• bez większych zmian (wszędzie poniżej 2%)"])
+    else:
+        linie.append("\n📈 Trend cen pojawi się, gdy historia obejmie kilka dni.")
+    return "\n".join(linie)
+
+
+def wyslij_podsumowanie_jesli_pora():
+    if PODSUMOWANIE_O is None or not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+        return
+    teraz = datetime.now()
+    dzis = teraz.strftime("%Y-%m-%d")
+    if teraz.hour >= PODSUMOWANIE_O and stan_get("podsumowanie") != dzis:
+        stan_set("podsumowanie", dzis)
+        wyslij(podsumowanie_dnia(), cicho=True)
+
+
+# --- bot: przyciski pod wiadomościami i komendy ---
+KOMENDY = [("okazje", "5 najlepszych okazji teraz (wg filtrów powiadomień)"),
+           ("stan", "czy program działa, filtry, pauza"),
+           ("pauza", "wstrzymaj powiadomienia, np. /pauza 2h"),
+           ("wznow", "wznów powiadomienia"),
+           ("podsumowanie", "podsumowanie dzisiejszego dnia"),
+           ("pomoc", "lista komend")]
+
+
+def najlepsze_okazje(ile=5):
+    f = filtr_powiadomien()
+    oferty = lista_ofert({"zakladka": ["okazje"], "limit": [str(10 ** 6)]}, maks=10 ** 6)["oferty"]
+    with BLOKADA_DB:
+        schowane = {w[0] for w in baza.execute("SELECT id FROM ukryte")}
+    wynik = [o for o in oferty if o["id"] not in schowane and pasuje_do_powiadomien(o, f)]
+    wynik.sort(key=lambda o: o["podejrzane"])    # podejrzanie tanie (często oszustwa) na koniec
+    return wynik[:ile]
+
+
+def linia_okazji(o):
+    wariant = "" if o["pamiec"] == "konsola" else f" {o['pamiec']}"
+    sprzedaz = cena_sprzedazy(o["klucz"], o["pamiec"])
+    zysk = f" · 💰 ~{sprzedaz - o['cena']:.0f} zł" if sprzedaz and sprzedaz > o["cena"] else ""
+    gdzie = o["miasto"] + (f" ({o['km']} km)" if o["km"] is not None else "") + (" · 🚚" if o["wysylka"] else "")
+    return (f"{o['procent'] - 100:+d}% · {o['nazwa']}{wariant} · {o['cena']:.0f} zł{zysk}"
+            f"{' ⚠️' if o['podejrzane'] else ''}\n📍 {gdzie}\n{o['url']}")
+
+
+def odpowiedz_na_komende(tekst):
+    slowa = tekst.strip().split()
+    komenda = slowa[0].split("@")[0].lower().lstrip("/") if slowa else ""
+    if komenda in ("okazje", "top"):
+        oferty = najlepsze_okazje()
+        if not oferty:
+            return "Teraz nie ma okazji pasujących do filtrów powiadomień."
+        return "🔥 Najlepsze okazje teraz:\n\n" + "\n\n".join(map(linia_okazji, oferty))
+    if komenda == "stan":
+        with BLOKADA:
+            status, sprawdzono = DANE["status"], DANE["sprawdzono"]
+            okazji = sum((MEDIANY.get(k) or {}).get("okazji", 0) for k in KOLEJNOSC)
+        p = pauza_do()
+        return "\n".join([
+            f"✅ Działa na komputerze {os.environ.get('COMPUTERNAME', '?')}, wersja {WERSJA_PROGRAMU}",
+            f"Ostatnie sprawdzenie OLX: {kiedy(sprawdzono) if sprawdzono else 'jeszcze nie'}"
+            + (f" · teraz: {status}" if status else ""),
+            f"Okazji teraz: {okazji} (pasujących do filtrów powiadomień: {len(najlepsze_okazje(10_000))})",
+            f"Powiadomienia: {'⏸ wstrzymane do ' + kiedy(p.isoformat()) if p else 'włączone'}",
+            f"Filtry powiadomień: {opis_filtra(filtr_powiadomien())}",
+            "(zmienisz je w panelu: 🔔 powiadomienia)"])
+    if komenda == "pauza":
+        m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(h|godz|g|m|min|d|dni)?", "".join(slowa[1:]).lower() or "1h")
+        if not m:
+            return "Np. /pauza 2h, /pauza 30m albo /pauza 1d"
+        ile, jedn = float(m.group(1).replace(",", ".")), (m.group(2) or "h")[0]
+        jednostka = {"h": "hours", "g": "hours", "m": "minutes", "d": "days"}[jedn]
+        do = datetime.now() + timedelta(**{jednostka: min(ile, 30 if jedn == "d" else 30 * 24 * 60)})
+        stan_set("pauza_do", do.isoformat(timespec="seconds"))
+        return f"⏸ Powiadomienia wstrzymane do {kiedy(do.isoformat())}. /wznow – wcześniej."
+    if komenda in ("wznow", "wznów"):
+        stan_set("pauza_do", "")
+        return "▶️ Powiadomienia włączone."
+    if komenda == "podsumowanie":
+        return podsumowanie_dnia()
+    return ("Komendy:\n" + "\n".join(f"/{k} – {o}" for k, o in KOMENDY)
+            + "\n\nPod powiadomieniem: 📊 Statystyki (wykresy w panelu) i 🙈 Nie interesuje "
+              "(bez kolejnych powiadomień o tym ogłoszeniu).")
+
+
+def obsluz_przycisk(cb):
+    akcja, _, id_ = (cb.get("data") or "").partition(":")
+    with BLOKADA_DB:
+        o = baza.execute("SELECT * FROM ogloszenia WHERE id=?", (id_,)).fetchone()
+        if akcja == "ukryj":
+            baza.execute("INSERT OR REPLACE INTO ukryte VALUES (?, ?)", (id_, teraz_iso()))
+        elif akcja == "pokaz":
+            baza.execute("DELETE FROM ukryte WHERE id=?", (id_,))
+        baza.commit()
+    komunikat = {"ukryj": "Nie dostaniesz już powiadomień o tym ogłoszeniu.",
+                 "pokaz": "Cofnięte – powiadomienia o tym ogłoszeniu znów włączone."}.get(akcja, "")
+    telegram("answerCallbackQuery", callback_query_id=cb["id"], text=komunikat)
+    wiad = cb.get("message")
+    if o and wiad:
+        telegram("editMessageReplyMarkup", chat_id=wiad["chat"]["id"], message_id=wiad["message_id"],
+                 reply_markup={"inline_keyboard": przyciski_oferty(dict(o), ukryta=akcja == "ukryj")})
+
+
+def bot():
+    """Wątek w tle: odbiera komendy i kliknięcia przycisków (long polling – bez otwierania portów)."""
+    if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+        return
+    telegram("setMyCommands", commands=[{"command": k, "description": o} for k, o in KOMENDY])
+    offset = int(stan_get("telegram_offset") or 0)
+    while True:
+        aktualizacje = telegram("getUpdates", czas=70, offset=offset, timeout=50,
+                                allowed_updates=["message", "callback_query"])
+        if aktualizacje is None:
+            time.sleep(30)        # brak internetu albo bot odpytywany z innego komputera
+            continue
+        for u in aktualizacje:
+            offset = u["update_id"] + 1
+            try:
+                if "callback_query" in u:
+                    cb = u["callback_query"]
+                    if str(cb.get("from", {}).get("id")) == TELEGRAM_CHAT_ID:     # tylko właściciel
+                        obsluz_przycisk(cb)
+                elif "message" in u:
+                    m = u["message"]
+                    if str(m["chat"]["id"]) == TELEGRAM_CHAT_ID and m.get("text"):
+                        wyslij(odpowiedz_na_komende(m["text"]), podglad=False)
+            except Exception as e:
+                loguj(f"  [!] Bot Telegrama: {e!r}")
+        if aktualizacje:
+            stan_set("telegram_offset", str(offset))
 
 
 # ------------------------------- przetwarzanie -------------------------------
@@ -1010,6 +1411,7 @@ def przetworz(p, surowe, pelny):
 
     do_sprawdzenia = []      # (ogłoszenie, poprzednia cena albo None)
     nowe = zniknelo = 0
+    znikniete_id = []
     with BLOKADA_DB:
         for o in oferty.values():
             stary = baza.execute("SELECT cena FROM ogloszenia WHERE id=?", (o["id"],)).fetchone()
@@ -1050,11 +1452,13 @@ def przetworz(p, surowe, pelny):
                 if w[0] >= ZNIKNIETE_PO:
                     baza.execute("UPDATE ogloszenia SET zniknelo=? WHERE id=?", (teraz, i))
                     zniknelo += 1
+                    znikniete_id.append(i)
         baza.commit()
 
     if pelny and cichy:
         stan_set(f"znane:{klucz}", teraz)
     przelicz_statystyki(klucz)
+    zglos_znikniete(znikniete_id)
 
     for o, poprzednia in do_sprawdzenia:
         mediana = mediana_dla(klucz, o["pamiec"])
@@ -1066,7 +1470,8 @@ def przetworz(p, surowe, pelny):
             continue      # już wcześniej było okazją – nie powtarzamy powiadomienia
         podejrzane = o["cena"] < mediana * PROG_PODEJRZANE
         if poprzednia is None:
-            naglowek = "⚠️ PODEJRZANIE TANIO (sprawdź, czy to nie oszustwo)" if podejrzane else "🔥 OKAZJA"
+            naglowek = ("⚠️ PODEJRZANIE TANIO (sprawdź, czy to nie oszustwo)" if podejrzane
+                        else "🔥🔥 SUPER OKAZJA" if o["cena"] <= mediana * PROG_SUPER else "🔥 OKAZJA")
             powiadom(o, mediana, naglowek)
         else:
             powiadom(o, mediana, "📉 OBNIŻKA – teraz okazja", f" (było {poprzednia:.0f} zł)")
@@ -1136,6 +1541,11 @@ def monitor():
             except Exception as e:
                 loguj(f"  [!] Błąd pełnego przeglądu {p['nazwa']}: {e!r}")
 
+        try:
+            wyslij_podsumowanie_jesli_pora()
+        except Exception as e:
+            loguj(f"  [!] Błąd podsumowania dnia: {e!r}")
+
         teraz = datetime.now()
         with BLOKADA:
             DANE["status"] = None
@@ -1162,6 +1572,7 @@ def git(*argumenty, czas=120):
     srodowisko = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}      # nigdy nie czekaj na wpisanie hasła
     try:
         w = subprocess.run(["git", *argumenty], cwd=FOLDER, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=czas, creationflags=BEZ_OKNA, env=srodowisko)
         return w.returncode, (w.stdout + w.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -1258,6 +1669,10 @@ def aktualizator():
 # ---------------------------------- panel ----------------------------------
 
 def stan_panelu():
+    p = pauza_do()
+    powiadomienia_panelu = {"telegram": bool(TELEGRAM_TOKEN and TELEGRAM_CHAT_ID), "filtr": filtr_powiadomien(),
+                            "pauza_do": p.isoformat(timespec="seconds") if p else None,
+                            "opis": opis_filtra(filtr_powiadomien())}
     wersje = {}
     for klucz in KOLEJNOSC:
         with BLOKADA:
@@ -1272,12 +1687,13 @@ def stan_panelu():
             "kolejnosc": KOLEJNOSC, "wersje": wersje, "wersja_programu": WERSJA_PROGRAMU,
             "status": DANE["status"], "sprawdzono": DANE["sprawdzono"], "nastepne": DANE["nastepne"],
             "alerty": DANE["alerty"], "log": DANE["log"],
+            "powiadomienia": powiadomienia_panelu,
             "ustawienia": {"prog_okazji": PROG_OKAZJI, "prog_podejrzane": PROG_PODEJRZANE,
                            "pelny_co_godzin": PELNY_CO_GODZIN, "historia_dni": HISTORIA_DNI},
         }
 
 
-def lista_ofert(q):
+def lista_ofert(q, maks=2000):
     """Ogłoszenia dla panelu – filtrowane i sortowane po stronie programu."""
     arg = lambda nazwa, dom="": (q.get(nazwa) or [dom])[0]
     zakladka, widok = arg("zakladka", "okazje"), arg("widok", "aktywne")
@@ -1318,11 +1734,7 @@ def lista_ofert(q):
             continue
         if pamiec and o["pamiec"] != pamiec:
             continue
-        blisko = km is not None and o["km"] is not None and o["km"] <= km
-        if arg("wysylka") == "1":   # "do X km lub z wysyłką OLX" (bez km: tylko z wysyłką)
-            if not (o["wysylka"] or blisko):
-                continue
-        elif km is not None and not blisko:
+        if not odbior_ok(o, km, arg("wysylka") == "1"):
             continue
         if bat is not None and (o["bateria"] is None or o["bateria"] < bat):
             continue
@@ -1355,7 +1767,7 @@ def lista_ofert(q):
     }
     wynik.sort(key=sortowania.get(arg("sort"), sortowania["procent"]))
     try:
-        limit = max(1, min(int(arg("limit", "200")), 2000))
+        limit = max(1, min(int(arg("limit", "200")), maks))
     except ValueError:
         limit = 200
     pola = ["id", "tytul", "url", "miasto", "km", "bateria", "pudelko", "ladowarka", "stan", "wysylka",
@@ -1382,6 +1794,10 @@ class Panel(BaseHTTPRequestHandler):
 
     def do_GET(self):
         adres = urlparse(self.path)
+        try:
+            zapamietaj_adres_panelu(self.headers.get("Host"))
+        except Exception:
+            pass
         try:
             if adres.path in ("/", "/index.html"):
                 self._wyslij(PLIK_PANELU.read_bytes(), "text/html; charset=utf-8")
@@ -1421,6 +1837,18 @@ class Panel(BaseHTTPRequestHandler):
                 return self._wyslij({"ok": False, "komunikat": "Samoaktualizacja działa tylko w programie w tle podpiętym pod GitHuba."})
             SPRAWDZ_AKTUALIZACJE.set()
             return self._wyslij({"ok": True, "komunikat": "Sprawdzam GitHuba… jeśli jest nowa wersja, program zrestartuje się za chwilę."})
+        if self.path == "/api/powiadomienia":
+            try:
+                dlugosc = min(int(self.headers.get("Content-Length") or 0), 100_000)
+                dane = json.loads(self.rfile.read(dlugosc) or b"{}")
+                if dane.get("wznow"):
+                    stan_set("pauza_do", "")
+                    loguj("Powiadomienia wznowione z panelu.")
+                    return self._wyslij({"ok": True})
+                f = zapisz_filtr_powiadomien(dane)
+                return self._wyslij({"ok": True, "opis": opis_filtra(f)})
+            except (ValueError, TypeError) as e:
+                return self._wyslij({"ok": False, "komunikat": f"Złe dane: {e}"}, kod=400)
         if self.path == "/api/zakoncz":
             self._wyslij({"ok": True, "komunikat": "Zamykam program."})
             loguj("Program zatrzymany na żądanie.")
@@ -1451,6 +1879,7 @@ def main():
     otworz_baze()
     loguj(f"Start programu{' (w tle)' if W_TLE else ''}, wersja {WERSJA_PROGRAMU}. Panel: {adres}")
     threading.Thread(target=monitor, daemon=True).start()
+    threading.Thread(target=bot, daemon=True).start()
     if W_TLE and AKTUALIZACJA_CO_MINUT:
         threading.Thread(target=aktualizator, daemon=True).start()
     if W_TLE:

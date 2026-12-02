@@ -155,6 +155,15 @@
     .cena small { display: inline; }
   }
 
+  /* ---------- powiadomienia ---------- */
+  #powiadomienia .filtry { border: 0; padding: 0; background: none; margin: 8px 0; }
+  .pw-produkty { display: grid; gap: 6px; font-size: 13px; margin: 8px 0 12px; }
+  .pw-produkty .rzad { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  .pw-produkty .rzad > label:first-child { font-weight: 650; min-width: 110px; }
+  .pw-produkty label { display: inline-flex; gap: 5px; align-items: center; color: var(--tekst); }
+  .pw-dol { display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--szary); }
+  #pw-pauza button { background: none; border: 0; padding: 0; color: var(--akcent); font-size: 12px; }
+
   /* ---------- telefon ---------- */
   @media (max-width: 640px) {
     .tylko-telefon { display: block; }
@@ -190,7 +199,9 @@
     /* iOS przybliża stronę przy polach z tekstem < 16px – dlatego 16px */
     input, select, #wybor-produktu { font-size: 16px; }
     .filtry input[type=number] { width: 72px; }
-    .filtry input[type=checkbox] { width: 20px; height: 20px; }
+    .filtry input[type=checkbox], .pw-produkty input { width: 20px; height: 20px; }
+    #powiadomienia .filtry { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .pw-produkty .rzad > label:first-child { min-width: 100%; }
 
     #info { font-size: 12px; }
     .ofer { padding: 10px 12px; }
@@ -207,7 +218,27 @@
     <span id="status">Łączę ze skryptem…</span>
     <button class="btn" id="odswiez">Sprawdź teraz</button>
   </header>
-  <div class="wersja"><span id="wersja"></span> · <button id="aktualizuj">sprawdź aktualizacje</button></div>
+  <div class="wersja"><span id="wersja"></span> · <button id="aktualizuj">sprawdź aktualizacje</button>
+    · <button id="pokaz-powiadomienia">🔔 powiadomienia</button></div>
+
+  <!-- Filtry powiadomień na Telegram (panel dalej pokazuje wszystkie okazje) -->
+  <div class="karta" id="powiadomienia" hidden>
+    <h3>🔔 Powiadomienia na Telegram</h3>
+    <p class="opis">Telefon dostaje tylko okazje spełniające te warunki. Panel dalej pokazuje wszystkie.
+      <span id="pw-pauza"></span></p>
+    <div class="filtry pw-filtry">
+      <label>Do <input id="pw-km" type="number" min="0" step="10" placeholder="∞"> km</label>
+      <label><input id="pw-wysylka" type="checkbox"> lub z wysyłką OLX</label>
+      <label title="Ogłoszenia, w których nie podano baterii, przechodzą">Bateria od <input id="pw-bateria" type="number" min="50" max="100" step="5" placeholder="–"> % (lub nie podana)</label>
+      <label><input id="pw-prywatne" type="checkbox"> bez firm</label>
+      <label><input id="pw-pudelko" type="checkbox"> tylko z pudełkiem</label>
+    </div>
+    <div class="pw-produkty" id="pw-produkty"></div>
+    <div class="pw-dol">
+      <button class="btn" id="pw-zapisz">Zapisz</button>
+      <span id="pw-wynik"></span>
+    </div>
+  </div>
 
   <div class="pasek">
     <nav class="zakladki" id="zakladki"></nav>
@@ -931,6 +962,66 @@ $("#odswiez").onclick = async () => {
     $("#status").textContent = r.komunikat;
   } catch (e) {}
   setTimeout(pobierzStan, 1500);
+};
+
+// ---------- 🔔 filtry powiadomień ----------
+$("#pokaz-powiadomienia").onclick = () => {
+  const box = $("#powiadomienia");
+  box.hidden = !box.hidden;
+  if (!box.hidden) rysujPowiadomienia();
+};
+function rysujPowiadomienia() {
+  const P = STAN?.powiadomienia;
+  if (!P) return;
+  const f = P.filtr;
+  $("#pw-km").value = f.km ?? ""; $("#pw-bateria").value = f.bateria ?? "";
+  $("#pw-wysylka").checked = f.wysylka; $("#pw-prywatne").checked = f.prywatne; $("#pw-pudelko").checked = f.pudelko;
+  const wybrane = new Set(f.produkty.length ? f.produkty : STAN.kolejnosc);
+  const box = $("#pw-produkty");
+  box.replaceChildren(el("div", "", "Produkty:"));
+  const grupy = {};
+  for (const k of STAN.kolejnosc) (grupy[STAN.wersje[k].grupa] ||= []).push(k);
+  for (const [nazwa, klucze] of Object.entries(grupy)) {
+    const rzad = el("div", "rzad");
+    const cala = el("label"); const cb = el("input"); cb.type = "checkbox";
+    cala.append(cb, nazwa);
+    rzad.append(cala);
+    const pojedyncze = klucze.map(k => {
+      const l = el("label"); const c = el("input"); c.type = "checkbox"; c.value = k; c.checked = wybrane.has(k);
+      c.className = "pw-produkt"; l.append(c, STAN.wersje[k].krotka); rzad.append(l); return c;
+    });
+    const odswiezCala = () => {
+      const ile = pojedyncze.filter(c => c.checked).length;
+      cb.checked = ile === pojedyncze.length; cb.indeterminate = ile > 0 && ile < pojedyncze.length;
+    };
+    cb.onchange = () => { pojedyncze.forEach(c => c.checked = cb.checked); };
+    pojedyncze.forEach(c => c.onchange = odswiezCala);
+    odswiezCala();
+    box.append(rzad);
+  }
+  const pz = $("#pw-pauza");
+  pz.replaceChildren();
+  if (!P.telegram) pz.append(" ⚠ Telegram nie jest skonfigurowany (plik .env).");
+  if (P.pauza_do) {
+    const b = el("button", "", "wznów");
+    b.onclick = async () => {
+      await fetch("/api/powiadomienia", { ...naglowkiPost, body: JSON.stringify({ wznow: true }) });
+      await pobierzStan(); rysujPowiadomienia();
+    };
+    pz.append(` ⏸ Wstrzymane do ${new Date(P.pauza_do).toLocaleString("pl-PL", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "numeric" })} · `, b);
+  }
+  $("#pw-wynik").textContent = "Teraz: " + P.opis;
+}
+$("#pw-zapisz").onclick = async () => {
+  const produkty = [...document.querySelectorAll(".pw-produkt")].filter(c => c.checked).map(c => c.value);
+  if (!produkty.length) { $("#pw-wynik").textContent = "Zaznacz co najmniej jeden produkt."; return; }
+  const dane = { km: $("#pw-km").value, bateria: $("#pw-bateria").value, wysylka: $("#pw-wysylka").checked,
+                 prywatne: $("#pw-prywatne").checked, pudelko: $("#pw-pudelko").checked, produkty };
+  try {
+    const r = await (await fetch("/api/powiadomienia", { ...naglowkiPost, body: JSON.stringify(dane) })).json();
+    $("#pw-wynik").textContent = r.ok ? "✓ Zapisano: " + r.opis : (r.komunikat || "Nie udało się zapisać.");
+    if (r.ok) pobierzStan();
+  } catch (e) { $("#pw-wynik").textContent = "Brak połączenia z programem."; }
 };
 
 $("#aktualizuj").onclick = async () => {

@@ -60,6 +60,16 @@ w razie potrzeby doinstalowuje biblioteki, restartuje się i wysyła wiadomość
 Skopiuj `.env.example` jako `.env` i wpisz token bota oraz chat id
 (instrukcja na górze `okazje_olx.py`). Plik `.env` nie trafia do gita.
 
+- **Filtry powiadomień** – w panelu „🔔 powiadomienia”: odległość / wysyłka OLX, bateria, bez firm,
+  z pudełkiem, wybrane produkty. Telefon dostaje tylko pasujące okazje, panel pokazuje wszystkie.
+- W wiadomości: **szacowany zarobek** (mediana cen ogłoszeń, które zniknęły, minus cena),
+  🔥🔥 przy cenie ≤ 70% mediany.
+- Przyciski: **📊 Statystyki** (wykresy w panelu – pojawia się po pierwszym otwarciu panelu przez Tailscale)
+  i **🙈 Nie interesuje** (koniec powiadomień o tym ogłoszeniu, np. o obniżkach).
+- **Komendy bota**: `/okazje`, `/stan`, `/pauza 2h`, `/wznow`, `/podsumowanie`, `/pomoc`.
+- **Podsumowanie dnia** o 21:00 (`PODSUMOWANIE_O`): nowe ogłoszenia, co się sprzedawało, zmiany cen.
+- **„Zniknęła z OLX”** – cicha odpowiedź na powiadomienie, gdy ta okazja zniknie: widać, jak szybko trzeba reagować.
+
 ## Pliki
 - `okazje_olx.py` – program (sprawdzanie OLX, historia, serwer panelu)
 - `panel.html` – wygląd panelu
