@@ -1166,6 +1166,14 @@ def przyciski_oferty(o, ukryta=False):
     return [rzad]
 
 
+def dni_tekst(d):
+    """Mediana czasu na OLX w dniach -> 'ok. 5 dni', 'ok. 1 dnia', 'niecały dzień'."""
+    if d < 1:
+        return f"niecały dzień (ok. {max(1, round(d * 24))} godz.)"
+    n = round(d)
+    return "ok. 1 dnia" if n == 1 else f"ok. {n} dni"
+
+
 def tekst_powiadomienia(o, mediana, naglowek, dopisek=""):
     nazwa = nazwa_klucza(o["klucz"])
     szczegoly = []
@@ -1187,6 +1195,10 @@ def tekst_powiadomienia(o, mediana, naglowek, dopisek=""):
         zysk = sprzedaz - o["cena"]
         linie.append(f"💰 ~{zysk:.0f} zł zarobku – sprzedają się zwykle za {sprzedaz:.0f} zł" if zysk > 0
                      else f"💰 sprzedają się zwykle za {sprzedaz:.0f} zł – mało zarobku")
+    with BLOKADA:
+        czas = (MEDIANY.get(o["klucz"]) or {}).get("sredni_czas_dni")
+    if czas is not None:
+        linie.append(f"⏳ ogłoszenia {nazwa} wiszą zwykle {dni_tekst(czas)}, zanim znikną")
     linie += [" · ".join(szczegoly), f"📍 {gdzie}", o["url"]]
     return "\n".join(l for l in linie if l)
 
