@@ -949,7 +949,62 @@ def porownanie_wersji(klucze=None):
                       "mediany": s.get("mediany", {}), "mediany_zn": s.get("mediany_zn", {}),
                       "okazji": s.get("okazji", 0), "zniknietych": s.get("zniknietych", 0),
                       "czas_dni": s.get("sredni_czas_dni"), "nowe_dzis": nowe_dzis.get(klucz, 0)})
-    return {"wersje": wynik, "historia_dni": HISTORIA_DNI}
+    return {"wersje": wynik, "historia_dni": HISTORIA_DNI, "bateria": analiza_baterii(list(klucze or KOLEJNOSC))}
+
+
+PRZEDZIALY_BATERII = [("95–100%", 95, 101), ("90–94%", 90, 95), ("85–89%", 85, 90),
+                      ("80–84%", 80, 85), ("poniżej 80%", 0, 80)]
+
+
+def analiza_baterii(klucze):
+    """Bateria a sprzedaż: dla każdej generacji iPhone'a i przedziału baterii – ile ogłoszeń było
+    na OLX w ostatnich HISTORIA_DNI dniach, ile z nich zniknęło (≈ sprzedane) i jak były wycenione
+    względem mediany swojej wersji i pamięci (tańsze znikają szybciej – żeby nie mylić tego z baterią)."""
+    klucze = [k for k in klucze if PRODUKT[k]["bateria"] and PRODUKT[k]["grupa"].startswith("iPhone")]
+    if not klucze:
+        return []
+    od = (datetime.now() - timedelta(days=HISTORIA_DNI)).isoformat(timespec="seconds")
+    with BLOKADA_DB:
+        wiersze = baza.execute(
+            f"SELECT klucz, pamiec, cena, bateria, zniknelo FROM ogloszenia WHERE klucz IN "
+            f"({','.join('?' * len(klucze))}) AND (ostatnio >= ? OR zniknelo >= ?)", [*klucze, od, od]).fetchall()
+    with BLOKADA:
+        med = {k: (MEDIANY.get(k) or {}).get("mediany", {}) for k in klucze}
+
+    def przedzial(b):
+        if b is None:
+            return "nie podana"
+        return next(n for n, a, z in PRZEDZIALY_BATERII if a <= b < z)
+
+    dane = {}
+    for w in wiersze:
+        g = dane.setdefault(PRODUKT[w["klucz"]]["grupa"], {}).setdefault(przedzial(w["bateria"]),
+                                                                         {"n": 0, "zn": 0, "cena": [], "cena_zn": []})
+        g["n"] += 1
+        m = med[w["klucz"]].get(w["pamiec"])
+        wzgl = w["cena"] / m[0] * 100 if m else None
+        if wzgl:
+            g["cena"].append(wzgl)
+        if w["zniknelo"]:
+            g["zn"] += 1
+            if wzgl:
+                g["cena_zn"].append(wzgl)
+
+    kolejnosc = [n for n, _, _ in PRZEDZIALY_BATERII] + ["nie podana"]
+    wynik = []
+    for grupa, przedzialy in dane.items():
+        wiersze_g = []
+        for nazwa in kolejnosc:
+            p = przedzialy.get(nazwa)
+            if not p:
+                continue
+            wiersze_g.append({"przedzial": nazwa, "ogloszen": p["n"], "zniknelo": p["zn"],
+                              "procent": round(p["zn"] / p["n"] * 100, 1),
+                              "cena": round(statistics.median(p["cena"])) if p["cena"] else None,
+                              "cena_zn": round(statistics.median(p["cena_zn"])) if p["cena_zn"] else None})
+        wynik.append({"grupa": grupa, "przedzialy": wiersze_g,
+                      "zniknelo": sum(p["zn"] for p in przedzialy.values())})
+    return wynik
 
 
 def mediana_dla(klucz, pamiec):

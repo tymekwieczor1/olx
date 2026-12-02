@@ -916,6 +916,22 @@ function rysujPorownanie(box) {
     }),
     i => { F.zakladka = STAT.wersje[i].klucz; F.statPamiec = ""; zapiszFiltry(); rysujStan(); odswiezWidok(); }));
   box.append(k);
+  if (STAT.bateria?.length) box.append(kartaBaterii(STAT.bateria));
+}
+
+// Bateria a sprzedaż: czy ogłoszenia z lepszą baterią częściej znikają (≈ sprzedają się)
+function kartaBaterii(grupy) {
+  const k = karta("Bateria a sprzedaż",
+    `Ogłoszenia z ostatnich ${STAT.historia_dni} dni wg kondycji baterii: ile zniknęło (≈ sprzedane) i jak były wycenione ` +
+    "względem mediany swojej wersji i pamięci (100% = mediana). Tańsze znikają szybciej, więc patrz na obie kolumny naraz.");
+  const proc = x => x == null ? "–" : x + "%";
+  for (const g of grupy) {
+    k.append(el("div", "uwaga", `${g.grupa} – zniknęło ${g.zniknelo} ogł.` + (g.zniknelo < 100 ? " (za mało, by wyciągać wnioski)" : "")));
+    k.append(tabela(["Bateria", "Ogłoszeń", "Zniknęło", "% zniknęło", "Cena wystawionych", "Cena zniknętych"],
+      g.przedzialy.map(p => [p.przedzial, String(p.ogloszen), String(p.zniknelo),
+        p.ogloszen >= 20 ? p.procent.toLocaleString("pl-PL") + "%" : "–", proc(p.cena), proc(p.cena_zn)])));
+  }
+  return k;
 }
 
 function odswiezWidok() {
