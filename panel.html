@@ -155,6 +155,33 @@
     .cena small { display: inline; }
   }
 
+  /* ---------- generator ogłoszeń ---------- */
+  body.generator .zakladki, body.generator #wybor-produktu { display: none !important; }
+  #widok-ogl h4 { font-size: 13px; margin: 14px 0 6px; }
+  .gen-pola { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+  .gen-pola label, .gen-szeroko { display: grid; gap: 3px; font-size: 12px; color: var(--szary); }
+  .gen-szeroko { margin-top: 10px; }
+  #widok-ogl input[type=text], #widok-ogl input[type=number], #widok-ogl select, #widok-ogl textarea {
+    font: inherit; color: var(--tekst); background: var(--tlo); border: 1px solid var(--linia);
+    border-radius: 6px; padding: 5px 8px; }
+  #widok-ogl input[type=number] { width: 110px; }
+  #widok-ogl textarea { width: 100%; resize: vertical; }
+  .gen-stan { display: grid; grid-template-columns: 150px auto 1fr; gap: 10px; align-items: center; padding: 3px 0; }
+  .gen-stan .nazwa { font-size: 13px; }
+  .gen-stan .opis { font-size: 12px; color: var(--szary); }
+  .gen-stan .kw { display: inline-flex; gap: 4px; }
+  .gen-stan .kw button { width: 26px; height: 26px; border-radius: 5px; border: 1px solid var(--linia);
+    background: var(--tlo); padding: 0; }
+  .gen-stan .kw button.pelny { background: #22a447; border-color: #1b8a3b; }
+  .gen-checki { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+  .gen-checki label { display: inline-flex; gap: 6px; align-items: center; }
+  .gen-cena { margin: 8px 0 6px; }
+  .gen-odstep { margin-top: 12px; }
+  .gen-wynik { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .gen-tytul { flex: 1; min-width: 0; font-weight: 600; }
+  .gen-opis { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif !important; }
+  .gen-reset { background: none; border: 0; color: var(--akcent); font-size: 12px; margin-left: auto; }
+
   /* ---------- powiadomienia ---------- */
   #powiadomienia .filtry { border: 0; padding: 0; background: none; margin: 8px 0; }
   .pw-produkty { display: grid; gap: 6px; font-size: 13px; margin: 8px 0 12px; }
@@ -202,6 +229,13 @@
     .filtry input[type=checkbox], .pw-produkty input { width: 20px; height: 20px; }
     #powiadomienia .filtry { display: grid; grid-template-columns: 1fr; gap: 10px; }
     .pw-produkty .rzad > label:first-child { min-width: 100%; }
+    .gen-stan { grid-template-columns: 1fr auto; }
+    .gen-stan .opis { grid-column: 1 / -1; margin-top: -4px; }
+    .gen-stan .kw button { width: 34px; height: 34px; }
+    #widok-ogl input, #widok-ogl select, #widok-ogl textarea { font-size: 16px !important; }
+    .gen-pola label { flex: 1 1 140px; }
+    #widok-ogl input[type=number] { width: 100%; }
+    .widok button { font-size: 13px; padding: 8px 4px; }
 
     #info { font-size: 12px; }
     .ofer { padding: 10px 12px; }
@@ -248,11 +282,13 @@
       <button data-widok="aktywne">Aktywne</button>
       <button data-widok="znikniete" title="Ogłoszenia, które zniknęły z OLX – najpewniej sprzedane">Zniknięte</button>
       <button data-widok="statystyki">📊 Statystyki</button>
+      <button data-widok="ogloszenie" title="Generator opisu ogłoszenia na OLX">✍️ Ogłoszenie</button>
     </div>
     <button id="pokaz-filtry" class="tylko-telefon">Filtry</button>
   </div>
 
   <div id="widok-stat" hidden></div>
+  <div id="widok-ogl" hidden></div>
 
   <div id="widok-lista">
   <div class="filtry">
@@ -304,7 +340,7 @@ function zapiszFiltry() {
 // Adres typu ?widok=statystyki&zakladka=15| otwiera od razu dany widok (np. zakładka w telefonie)
 {
   const u = new URLSearchParams(location.search);
-  if (["aktywne", "znikniete", "statystyki"].includes(u.get("widok"))) F.widok = u.get("widok");
+  if (["aktywne", "znikniete", "statystyki", "ogloszenie"].includes(u.get("widok"))) F.widok = u.get("widok");
   if (u.get("zakladka")) { F.zakladka = u.get("zakladka"); F.statPamiec = u.get("pamiec") || ""; }
 }
 
@@ -326,7 +362,7 @@ $("#wyczysc").onclick = () => {
 for (const b of document.querySelectorAll("#widok button")) {
   b.onclick = () => {
     F.widok = b.dataset.widok;
-    if (F.widok !== "statystyki")
+    if (F.widok === "aktywne" || F.widok === "znikniete")
       F.sort = F.widok === "znikniete" ? "zniknelo" : (F.sort === "zniknelo" ? "procent" : F.sort);
     zapiszFiltry(); ustawPolaFiltrow(); LIMIT = LIMIT_START; rysujStan(); odswiezWidok();
   };
@@ -394,9 +430,11 @@ function rysujStan() {
     b.onclick = () => { F.zakladka = klucz; F.pamiec = ""; F.statPamiec = ""; zapiszFiltry(); LIMIT = LIMIT_START; rysujStan(); odswiezWidok(); };
     cel.append(b);
   };
-  const stat = F.widok === "statystyki";
+  const stat = F.widok === "statystyki", ogl = F.widok === "ogloszenie";
   $("#widok-stat").hidden = !stat;
-  $("#widok-lista").hidden = stat;
+  $("#widok-ogl").hidden = !ogl;
+  $("#widok-lista").hidden = stat || ogl;
+  document.body.classList.toggle("generator", ogl);
   const wszystkie = STAN.kolejnosc.reduce((s, k) => s + (STAN.wersje[k].okazji || 0), 0);
   const aktywne = F.widok === "aktywne";
   dodaj("okazje", aktywne ? "🔥 Wszystkie okazje" : "Wszystkie", aktywne ? wszystkie : 0);
@@ -447,7 +485,7 @@ function etykietaFiltrow() {
   const b = $("#pokaz-filtry");
   b.textContent = (document.body.classList.contains("filtry-otwarte") ? "Filtry ▴" : "Filtry ▾") + (ile ? ` (${ile})` : "");
   b.classList.toggle("ma-filtry", ile > 0);
-  b.hidden = F.widok === "statystyki";
+  b.hidden = F.widok === "statystyki" || F.widok === "ogloszenie";
 }
 $("#pokaz-filtry").onclick = () => { document.body.classList.toggle("filtry-otwarte"); etykietaFiltrow(); };
 
@@ -935,6 +973,7 @@ function kartaBaterii(grupy) {
 }
 
 function odswiezWidok() {
+  if (F.widok === "ogloszenie") { if (!$("#widok-ogl").childElementCount) rysujGenerator(); return; }
   if (F.widok === "statystyki") pobierzStatystyki();
   else pobierzListe();
 }
@@ -979,6 +1018,252 @@ $("#odswiez").onclick = async () => {
   } catch (e) {}
   setTimeout(pobierzStan, 1500);
 };
+
+// ---------- ✍️ generator ogłoszenia OLX ----------
+// Wszystko liczone w przeglądarce; ustawienia zapamiętywane, żeby można było wrócić i poprawić.
+const POZIOMY = { 5: "idealny", 4: "bardzo dobry", 3: "dobry", 2: "widoczne ślady użytkowania", 1: "mocno zużyty" };
+const OPIS_POZIOMU = { 5: "brak śladów użytkowania", 4: "mikrorysy widoczne tylko pod światło", 3: "drobne rysy",
+                       2: "wyraźne rysy / otarcia", 1: "głębokie rysy, wgniecenia lub pęknięcia" };
+const TYPY = {
+  iphone: {
+    warianty: ["64GB", "128GB", "256GB", "512GB", "1TB", "2TB"], wariant: "Pamięć", bateria: true,
+    stan: ["Ekran", "Ramka (boki)", "Tył (szkło)", "Aparaty (obiektywy)"],
+    sprawnosc: ["Face ID", "Aparaty i lampa błyskowa", "Głośniki i mikrofony", "Przyciski i wibracja",
+                "Ładowanie (kabel i MagSafe)", "Wi-Fi, Bluetooth, zasięg"],
+    pewnosc: [["Wylogowany z iCloud, bez blokad", true], ["Bez simlocka – działa w każdej sieci", true],
+              ["Oryginalne części – brak komunikatów w Ustawieniach", true], ["Nigdy nienaprawiany", true]],
+    zestaw: [["Pudełko", false], ["Kabel", true], ["Ładowarka", false], ["Etui", false],
+             ["Szkło ochronne na ekranie", false], ["Paragon / faktura", false]],
+  },
+  watch: {
+    warianty: ["38mm", "40mm", "41mm", "42mm", "44mm", "45mm", "46mm", "49mm"], wariant: "Rozmiar", bateria: true,
+    stan: ["Ekran", "Koperta", "Spód (czujniki)"],
+    sprawnosc: ["Ekran dotykowy", "Pomiar tętna i czujniki", "Koronka i przycisk boczny", "Ładowanie",
+                "Głośnik i mikrofon"],
+    pewnosc: [["Rozparowany z iPhone'em, bez blokady aktywacji", true], ["Nigdy nienaprawiany", true]],
+    zestaw: [["Pudełko", false], ["Ładowarka", true], ["Oryginalny pasek", true], ["Dodatkowy pasek", false],
+             ["Szkło / etui ochronne", false], ["Paragon / faktura", false]],
+  },
+  switch: {
+    warianty: [], wariant: "", bateria: false,
+    stan: ["Ekran", "Obudowa konsoli", "Joy-Cony"],
+    sprawnosc: ["Joy-Cony bez driftu", "Podłączenie do TV przez stację", "Ładowanie", "Czytnik kart z grami",
+                "Głośniki i gniazdo słuchawkowe", "Cichy wentylator"],
+    pewnosc: [["Konto Nintendo wylogowane", true], ["Konsola bez bana – działa online", true],
+              ["Nigdy nienaprawiana", true]],
+    zestaw: [["Pudełko", false], ["Stacja dokująca", true], ["Zasilacz", true], ["Kabel HDMI", true],
+             ["Joy-Con Grip", true], ["Paski do Joy-Conów", false], ["Etui", false]],
+  },
+};
+const typProduktu = k => { const g = STAN.wersje[k]?.grupa || ""; return g.startsWith("iPhone") ? "iphone" : g === "Apple Watch" ? "watch" : "switch"; };
+
+let G = null;   // stan formularza
+let odswiezWynik = () => {};
+function domyslnyGenerator(klucz) {
+  const t = TYPY[typProduktu(klucz)];
+  return { klucz, wariant: "", kolor: "", bateria: "", stan: Object.fromEntries(t.stan.map(s => [s, 5])), uwagi: "",
+           sprawnosc: Object.fromEntries(t.sprawnosc.map(s => [s, true])), pewnosc: Object.fromEntries(t.pewnosc),
+           zestaw: Object.fromEntries(t.zestaw), gry: "", gwarancja: "", cena: "", negocjacja: false,
+           miasto: "Warszawa", odbior: true, wysylka: true, sprawdzenie: true, powod: "" };
+}
+function wczytajGenerator() {
+  try { G = JSON.parse(localStorage.getItem("okazje-generator") || "null"); } catch (e) { G = null; }
+  const start = STAN.kolejnosc.includes(F.zakladka) ? F.zakladka : STAN.kolejnosc[0];
+  if (!G || !STAN.kolejnosc.includes(G.klucz)) G = domyslnyGenerator(start);
+}
+const zapiszGenerator = () => { try { localStorage.setItem("okazje-generator", JSON.stringify(G)); } catch (e) {} };
+
+const kwadraty = n => "🟩".repeat(n) + "⬛".repeat(5 - n);
+const poziomBaterii = b => b >= 95 ? 5 : b >= 90 ? 4 : b >= 85 ? 3 : b >= 80 ? 2 : 1;
+const ocenaOgolna = () => { const w = Object.values(G.stan); return Math.min(...w); };
+
+function tekstOgloszenia() {
+  const t = TYPY[typProduktu(G.klucz)];
+  const w = STAN.wersje[G.klucz];
+  const nazwa = w.nazwa + (G.wariant ? " " + G.wariant : "");
+  const bat = t.bateria && G.bateria !== "" ? Math.max(0, Math.min(100, Math.round(+G.bateria))) : null;
+  const ogolna = ocenaOgolna();
+  const wszystkoSprawne = Object.values(G.sprawnosc).every(Boolean);
+
+  // Tytuł (OLX: maks. 70 znaków) – najważniejsze informacje najpierw, reszta tylko jeśli się zmieści
+  const kawalki = [nazwa, bat != null ? `Bateria ${bat}%` : "", ogolna >= 3 ? `Stan ${POZIOMY[ogolna]}` : "",
+                   G.gwarancja ? "Gwarancja" : "", G.zestaw["Pudełko"] ? "Komplet" : "", G.kolor].filter(Boolean);
+  let tytul = "";
+  for (const k of kawalki) { const nowy = tytul ? tytul + " | " + k : k; if (nowy.length <= 70) tytul = nowy; }
+
+  const L = [];
+  const linia = "━━━━━━━━━━━━━━━━━━";
+  const sekcja = s => L.push("", linia, s, linia);
+  L.push(`📱 ${nazwa}${G.kolor ? " – " + G.kolor : ""}`, "");
+  const rzecz = { iphone: "telefon", watch: "zegarek", switch: "konsola" }[typProduktu(G.klucz)];
+  const zadbany = rzecz === "konsola" ? (ogolna >= 4 ? "zadbana" : "sprawna") : (ogolna >= 4 ? "zadbany" : "sprawny");
+  L.push(`Na sprzedaż: ${zadbany} ${nazwa}.` + (wszystkoSprawne ? ` Wszystko działa bez zarzutu` : "") +
+         (wszystkoSprawne && G.pewnosc[t.pewnosc[0][0]] ? ", bez blokad – gotow" + (rzecz === "konsola" ? "a" : "y") + " do użycia od razu." :
+          wszystkoSprawne ? "." : ""));
+  if (G.powod) L.push(`Powód sprzedaży: ${G.powod}.`);
+
+  sekcja("🔍 STAN WIZUALNY");
+  for (const [czesc, n] of Object.entries(G.stan)) L.push(`${kwadraty(n)}  ${czesc} – ${POZIOMY[n]}${n < 5 ? ` (${OPIS_POZIOMU[n]})` : ""}`);
+  if (G.uwagi.trim()) L.push("", "Uwagi: " + G.uwagi.trim());
+
+  if (bat != null) {
+    sekcja("🔋 BATERIA");
+    L.push(`${kwadraty(poziomBaterii(bat))}  Kondycja baterii: ${bat}%`);
+  }
+
+  sekcja("✅ SPRAWNOŚĆ");
+  for (const [co, ok] of Object.entries(G.sprawnosc)) L.push(`${ok ? "✅" : "❌"} ${co}`);
+  for (const [co, ok] of Object.entries(G.pewnosc)) if (ok) L.push(`✅ ${co}`);
+
+  const zestaw = Object.entries(G.zestaw).filter(([, v]) => v).map(([k]) => k);
+  if (G.gry.trim()) zestaw.push("Gry: " + G.gry.trim());
+  sekcja("📦 W ZESTAWIE");
+  L.push(...(zestaw.length ? zestaw.map(z => "• " + z) : [rzecz === "konsola" ? "• Sama konsola" : "• Sam " + rzecz]));
+  if (G.gwarancja.trim()) L.push(`• Gwarancja: ${G.gwarancja.trim()}`);
+
+  sekcja("🚚 ODBIÓR I WYSYŁKA");
+  if (G.odbior) L.push(`📍 Odbiór osobisty: ${G.miasto || "do uzgodnienia"}`);
+  if (G.wysylka) L.push("📦 Wysyłka z Przesyłką OLX (zapłata przez OLX – bezpiecznie dla obu stron)");
+  if (G.sprawdzenie && G.odbior) L.push("🤝 Przy odbiorze możesz spokojnie sprawdzić sprzęt");
+
+  L.push("", linia);
+  if (G.cena) L.push(`💰 Cena: ${(+G.cena).toLocaleString("pl-PL")} zł${G.negocjacja ? " – do rozsądnej negocjacji" : ""}`);
+  L.push("💬 Pytania? Napisz – odpowiadam szybko.", "Nie odpowiadam na oferty zamiany.");
+  return { tytul, opis: L.join("\n") };
+}
+
+function rysujGenerator() {
+  if (!STAN) return;
+  if (!G) wczytajGenerator();
+  const box = $("#widok-ogl");
+  box.replaceChildren();
+  const t = TYPY[typProduktu(G.klucz)];
+  const w = STAN.wersje[G.klucz];
+  const odswiez = () => { zapiszGenerator(); rysujWynik(); };
+
+  const k1 = karta("✍️ Generator ogłoszenia OLX", "Uzupełnij, co wiesz o sprzęcie – tytuł i opis składają się na bieżąco. Skopiuj je do OLX.");
+  const pola = el("div", "gen-pola");
+  // produkt
+  const sel = el("select");
+  const grupy = {};
+  for (const k of STAN.kolejnosc) (grupy[STAN.wersje[k].grupa] ||= []).push(k);
+  for (const [nazwa, klucze] of Object.entries(grupy)) {
+    const og = document.createElement("optgroup"); og.label = nazwa;
+    klucze.forEach(k => og.append(new Option(STAN.wersje[k].nazwa, k)));
+    sel.append(og);
+  }
+  sel.value = G.klucz;
+  sel.onchange = () => { const stary = G; G = domyslnyGenerator(sel.value);
+    for (const p of ["kolor", "bateria", "cena", "negocjacja", "miasto", "odbior", "wysylka", "sprawdzenie", "powod", "gwarancja"]) G[p] = stary[p];
+    zapiszGenerator(); rysujGenerator(); };
+  pola.append(etykieta("Produkt", sel));
+  if (t.warianty.length) {
+    const s = el("select");
+    s.append(new Option("—", ""), ...t.warianty.map(p => new Option(p, p)));
+    s.value = G.wariant;
+    s.onchange = () => { G.wariant = s.value; odswiez(); rysujCene(); };
+    pola.append(etykieta(t.wariant, s));
+  }
+  pola.append(etykieta("Kolor", pole("text", "kolor", "np. Tytan naturalny")));
+  if (t.bateria) pola.append(etykieta("Bateria %", pole("number", "bateria", "np. 89")));
+  k1.append(pola);
+
+  // stan wizualny – kwadraciki do klikania
+  k1.append(el("h4", "", "Stan wizualny"));
+  for (const czesc of t.stan) {
+    const r = el("div", "gen-stan");
+    r.append(el("span", "nazwa", czesc));
+    const kw = el("span", "kw");
+    const opis = el("span", "opis");
+    const ustaw = n => { G.stan[czesc] = n; [...kw.children].forEach((b, i) => b.classList.toggle("pelny", i < n));
+                         opis.textContent = POZIOMY[n]; odswiez(); };
+    for (let i = 1; i <= 5; i++) {
+      const b = el("button", i <= G.stan[czesc] ? "pelny" : ""); b.type = "button";
+      b.title = `${i}/5 – ${POZIOMY[i]}: ${OPIS_POZIOMU[i]}`; b.onclick = () => ustaw(i); kw.append(b);
+    }
+    opis.textContent = POZIOMY[G.stan[czesc]];
+    r.append(kw, opis);
+    k1.append(r);
+  }
+  const uw = el("textarea"); uw.rows = 2; uw.placeholder = "Opcjonalnie: np. drobna rysa na ramce przy przycisku głośności";
+  uw.value = G.uwagi; uw.oninput = () => { G.uwagi = uw.value; odswiez(); };
+  k1.append(etykieta("Uwagi o stanie", uw, "gen-szeroko"));
+
+  const lista = (tytul, obiekt) => {
+    k1.append(el("h4", "", tytul));
+    const r = el("div", "gen-checki");
+    for (const nazwa of Object.keys(obiekt)) {
+      const l = el("label"); const c = el("input"); c.type = "checkbox"; c.checked = obiekt[nazwa];
+      c.onchange = () => { obiekt[nazwa] = c.checked; odswiez(); };
+      l.append(c, nazwa); r.append(l);
+    }
+    k1.append(r);
+  };
+  lista("Sprawność (odznacz, jeśli coś nie działa)", G.sprawnosc);
+  lista("Pewność zakupu", G.pewnosc);
+  lista("W zestawie", G.zestaw);
+  const dod = el("div", "gen-pola gen-odstep");
+  if (typProduktu(G.klucz) === "switch") dod.append(etykieta("Gry w zestawie", pole("text", "gry", "np. Mario Kart 8, Zelda")));
+  dod.append(etykieta("Gwarancja", pole("text", "gwarancja", "np. do 03.2027 (Apple)")));
+  dod.append(etykieta("Powód sprzedaży", pole("text", "powod", "opcjonalnie, np. zmiana na nowszy model")));
+  k1.append(dod);
+
+  k1.append(el("h4", "", "Cena i odbiór"));
+  const cena = el("div", "gen-pola");
+  cena.append(etykieta("Cena (zł)", pole("number", "cena", "np. 2400")));
+  cena.append(etykieta("Miasto", pole("text", "miasto", "Warszawa")));
+  k1.append(cena);
+  const podpowiedz = el("div", "uwaga gen-cena"); k1.append(podpowiedz);
+  const opcje = el("div", "gen-checki");
+  for (const [p, napis] of [["negocjacja", "do negocjacji"], ["odbior", "odbiór osobisty"], ["wysylka", "wysyłka OLX"],
+                            ["sprawdzenie", "sprawdzenie przy odbiorze"]]) {
+    const l = el("label"); const c = el("input"); c.type = "checkbox"; c.checked = G[p];
+    c.onchange = () => { G[p] = c.checked; odswiez(); }; l.append(c, napis); opcje.append(l);
+  }
+  k1.append(opcje);
+  box.append(k1);
+
+  // wynik
+  const k2 = karta("Gotowe ogłoszenie", "");
+  const tyt = el("input", "gen-tytul"); tyt.type = "text"; tyt.readOnly = true;
+  const licz = el("small", "uwaga");
+  const opis = el("textarea", "gen-opis"); opis.readOnly = true; opis.rows = 26;
+  const kopiuj = (pole, przycisk) => async () => {
+    try { await navigator.clipboard.writeText(pole.value); } catch (e) { pole.select(); document.execCommand("copy"); }
+    const stary = przycisk.textContent; przycisk.textContent = "✓ Skopiowano"; setTimeout(() => przycisk.textContent = stary, 1500);
+  };
+  const bT = el("button", "btn", "Kopiuj tytuł"); bT.onclick = kopiuj(tyt, bT);
+  const bO = el("button", "btn", "Kopiuj opis"); bO.onclick = kopiuj(opis, bO);
+  const bR = el("button", "gen-reset", "wyczyść formularz");
+  bR.onclick = () => { G = domyslnyGenerator(G.klucz); zapiszGenerator(); rysujGenerator(); };
+  const rzTyt = el("div", "gen-wynik"); rzTyt.append(tyt, bT);
+  k2.append(el("h4", "", "Tytuł"), rzTyt, licz, el("h4", "", "Opis"), opis);
+  const dol = el("div", "gen-wynik"); dol.append(bO, bR); k2.append(dol);
+  box.append(k2);
+
+  function rysujWynik() {
+    const { tytul, opis: o } = tekstOgloszenia();
+    tyt.value = tytul; opis.value = o;
+    licz.textContent = `${tytul.length}/70 znaków · opis: ${o.length}/9000 znaków`;
+  }
+  function rysujCene() {
+    const wariant = t.warianty.length ? G.wariant : "konsola";
+    const m = w.mediany?.[wariant], z = w.mediany_zn?.[wariant];
+    podpowiedz.textContent = !wariant ? `Wybierz ${t.wariant.toLowerCase()}, żeby zobaczyć ceny rynkowe.`
+      : !m ? "Za mało ogłoszeń tego wariantu, żeby podpowiedzieć cenę."
+      : `Rynek: wystawiają za ~${zl(m[0])} (mediana z ${m[1]} ogł.)` +
+        (z ? `, sprzedaje się za ~${zl(z[0])}` : "") +
+        `. Szybka sprzedaż: ~${zl(Math.round((z ? z[0] : m[0] * 0.95) / 10) * 10)}, spokojna: ~${zl(Math.round(m[0] * 1.03 / 10) * 10)}.`;
+  }
+  odswiezWynik = rysujWynik;
+  rysujWynik(); rysujCene();
+}
+function etykieta(napis, pole, klasa) { const l = el("label", klasa || ""); l.append(el("span", "", napis), pole); return l; }
+function pole(typ, nazwa, podp) {
+  const i = el("input"); i.type = typ; i.value = G[nazwa]; i.placeholder = podp || "";
+  i.oninput = () => { G[nazwa] = i.value; zapiszGenerator(); odswiezWynik(); };
+  return i;
+}
 
 // ---------- 🔔 filtry powiadomień ----------
 $("#pokaz-powiadomienia").onclick = () => {
