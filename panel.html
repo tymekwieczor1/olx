@@ -338,17 +338,27 @@ function rysujStatus() {
   $("#odswiez").disabled = !!STAN.status;
 }
 
+// Zakładka: "okazje" (wszystko), "grupa:iPhone 16" (cała generacja) albo klucz jednej wersji
+function kluczeZakladki(z) {
+  if (z === "okazje") return STAN.kolejnosc;
+  if (z.startsWith("grupa:")) return STAN.kolejnosc.filter(k => STAN.wersje[k].grupa === z.slice(6));
+  return STAN.kolejnosc.includes(z) ? [z] : [];
+}
+const jestGrupa = z => z.startsWith("grupa:");
+const nazwaZakladki = z => jestGrupa(z) ? `Wszystkie ${z.slice(6)}` : STAN.wersje[z]?.nazwa || "";
+const sumaOkazji = klucze => klucze.reduce((s, k) => s + (STAN.wersje[k].okazji || 0), 0);
+
 function rysujStan() {
   if (!STAN) return;
   rysujStatus();
-  if (F.zakladka !== "okazje" && !STAN.kolejnosc.includes(F.zakladka)) F.zakladka = "okazje";
+  if (!kluczeZakladki(F.zakladka).length) F.zakladka = "okazje";
 
   const box = $("#zakladki");
   box.replaceChildren();
   const dodaj = (klucz, nazwa, ile, cel = box) => {
     const b = el("button", F.zakladka === klucz ? "aktywna" : "", nazwa);
     if (ile) b.append(el("span", "ile", String(ile)));
-    b.title = STAN.wersje[klucz]?.nazwa || "";
+    b.title = nazwaZakladki(klucz);
     b.onclick = () => { F.zakladka = klucz; F.pamiec = ""; F.statPamiec = ""; zapiszFiltry(); LIMIT = LIMIT_START; rysujStan(); odswiezWidok(); };
     cel.append(b);
   };
@@ -364,6 +374,8 @@ function rysujStan() {
   for (const [nazwa, klucze] of Object.entries(grupy)) {
     const g = el("span", "grupa");
     g.append(el("span", "gen", nazwa.replace(/^iPhone /, "")));
+    // "wszystkie" = cała generacja naraz (np. iPhone 16 zwykły + Plus + Pro + Pro Max + 16e)
+    if (klucze.length > 1) dodaj("grupa:" + nazwa, "wszystkie", aktywne ? sumaOkazji(klucze) : 0, g);
     for (const k of klucze) dodaj(k, STAN.wersje[k].krotka, aktywne ? STAN.wersje[k].okazji : 0, g);
     box.append(g);
   }
@@ -384,6 +396,7 @@ function rysujWyborProduktu(grupy, aktywne, wszystkie) {
   for (const [nazwa, klucze] of Object.entries(grupy)) {
     const g = document.createElement("optgroup");
     g.label = nazwa;
+    if (klucze.length > 1) g.append(opcja("grupa:" + nazwa, `${nazwa} – wszystkie` + ile(sumaOkazji(klucze))));
     for (const k of klucze) g.append(opcja(k, STAN.wersje[k].nazwa + ile(STAN.wersje[k].okazji)));
     elementy.push(g);
   }
@@ -425,6 +438,14 @@ function rysujInfo() {
       box.append(el("div", "blad", "Trwa pierwszy pełny przegląd rynku – mediany i okazje będą dokładne po jego zakończeniu (kilka minut)."));
     return;
   }
+  if (jestGrupa(F.zakladka)) {   // cała generacja: mediany osobno dla każdej wersji
+    box.append(el("div", "", `${nazwaZakladki(F.zakladka)} – każde ogłoszenie porównywane z medianą swojej wersji i pamięci.`));
+    for (const k of kluczeZakladki(F.zakladka)) {
+      const w = STAN.wersje[k];
+      box.append(linijkaMedian(`${w.nazwa}: ${w.aktywnych ?? 0} ogł. · mediana:`, w.mediany));
+    }
+    return;
+  }
   const w = STAN.wersje[F.zakladka];
   box.append(linijkaMedian(`Aktywne: ${w.aktywnych ?? 0} ogł. · mediana:`, w.mediany));
   const zn = linijkaMedian(`Zniknęły w ${u.historia_dni} dni: ${w.zniknietych ?? 0} ogł.`
@@ -460,7 +481,7 @@ function wiersz(o) {
   srodek.append(a);
 
   const meta = el("div", "meta");
-  if (F.zakladka === "okazje") meta.append(el("span", "", o.nazwa));
+  if (F.zakladka === "okazje" || jestGrupa(F.zakladka)) meta.append(el("span", "", o.nazwa));
   const prod = STAN?.wersje[o.klucz] || {};
   if (o.pamiec !== "konsola")
     meta.append(el("span", o.pamiec === "?" ? "brak" : "", o.pamiec === "?" ? (prod.wariant || "pamięć").toLowerCase() + " ?" : o.pamiec));
@@ -850,7 +871,7 @@ function rysujStatystyki() {
 }
 
 function rysujPorownanie(box) {
-  const k = karta("Porównanie produktów",
+  const k = karta(jestGrupa(F.zakladka) ? `Porównanie – ${nazwaZakladki(F.zakladka)}` : "Porównanie produktów",
     `Mediana dla najpopularniejszego wariantu (pamięci / rozmiaru), zniknięcia z ostatnich ${STAT.historia_dni} dni. Kliknij wiersz, żeby zobaczyć wykresy.`);
   const wariantTxt = p => p === "konsola" ? "" : ` (${p})`;
   k.append(tabela(

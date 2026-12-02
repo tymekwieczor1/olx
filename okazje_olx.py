@@ -918,14 +918,24 @@ def statystyki_wersji(klucz, pamiec):
     }
 
 
-def porownanie_wersji():
-    """Tabela porównawcza wszystkich wersji (zakładka „Wszystkie”)."""
+def klucze_zakladki(zakladka):
+    """Zakładka panelu -> lista wersji: "okazje" = wszystkie, "grupa:iPhone 16" = cała generacja,
+    "16|pro" = jedna wersja."""
+    if zakladka == "okazje":
+        return list(KOLEJNOSC)
+    if zakladka.startswith("grupa:"):
+        return [k for k in KOLEJNOSC if PRODUKT[k]["grupa"] == zakladka[6:]]
+    return [zakladka] if zakladka in KOLEJNOSC else []
+
+
+def porownanie_wersji(klucze=None):
+    """Tabela porównawcza wersji (zakładka „Wszystkie” albo cała generacja, np. wszystkie iPhone 16)."""
     dzis = datetime.now().strftime("%Y-%m-%d")
     with BLOKADA_DB:
         nowe_dzis = dict(baza.execute("SELECT klucz, SUM(nowe) FROM dzienne WHERE dzien=? GROUP BY klucz",
                                       (dzis,)).fetchall())
     wynik = []
-    for klucz in KOLEJNOSC:
+    for klucz in klucze or KOLEJNOSC:
         with BLOKADA:
             s = dict(MEDIANY.get(klucz) or {})
         wynik.append({"klucz": klucz, "nazwa": nazwa_klucza(klucz), "aktywnych": s.get("aktywnych", 0),
@@ -1272,7 +1282,7 @@ def lista_ofert(q):
     arg = lambda nazwa, dom="": (q.get(nazwa) or [dom])[0]
     zakladka, widok = arg("zakladka", "okazje"), arg("widok", "aktywne")
     znikniete = widok == "znikniete"
-    klucze = KOLEJNOSC if zakladka == "okazje" else [zakladka] if zakladka in KOLEJNOSC else []
+    klucze = klucze_zakladki(zakladka)
     if not klucze:
         return {"razem": 0, "oferty": []}
     sql = (f"SELECT * FROM ogloszenia WHERE klucz IN ({','.join('?' * len(klucze))}) AND zniknelo IS "
@@ -1381,7 +1391,7 @@ class Panel(BaseHTTPRequestHandler):
                 if klucz in KOLEJNOSC:
                     self._wyslij(statystyki_wersji(klucz, (q.get("pamiec") or [""])[0]))
                 else:
-                    self._wyslij(porownanie_wersji())
+                    self._wyslij(porownanie_wersji(klucze_zakladki(klucz)))
             else:
                 self._wyslij({"blad": "nie ma"}, kod=404)
         except Exception as e:
