@@ -1318,7 +1318,11 @@ def lista_ofert(q):
             continue
         if pamiec and o["pamiec"] != pamiec:
             continue
-        if km is not None and (o["km"] is None or o["km"] > km):
+        blisko = km is not None and o["km"] is not None and o["km"] <= km
+        if arg("wysylka") == "1":   # "do X km lub z wysyłką OLX" (bez km: tylko z wysyłką)
+            if not (o["wysylka"] or blisko):
+                continue
+        elif km is not None and not blisko:
             continue
         if bat is not None and (o["bateria"] is None or o["bateria"] < bat):
             continue

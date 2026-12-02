@@ -227,6 +227,7 @@
   <div class="filtry">
     <label>Pamięć / rozmiar <select id="f-pamiec"><option value="">wszystkie</option></select></label>
     <label>Do <input id="f-km" type="number" min="0" step="10" placeholder="∞"> km</label>
+    <label title="Bez km: tylko ogłoszenia z wysyłką OLX. Z km: blisko albo z wysyłką."><input id="f-wysylka" type="checkbox"> lub z wysyłką OLX</label>
     <label>Bateria od <input id="f-bateria" type="number" min="50" max="100" step="5" placeholder="–"> %</label>
     <label><input id="f-pudelko" type="checkbox"> z pudełkiem</label>
     <label><input id="f-prywatne" type="checkbox"> bez firm</label>
@@ -262,7 +263,7 @@ let STAN = null, LISTA = null, LIMIT = LIMIT_START;
 
 // ---------- filtry (zapamiętywane w przeglądarce) ----------
 const DOMYSLNE = { zakladka: "okazje", widok: "aktywne", pamiec: "", km: "", bateria: "",
-                   pudelko: false, prywatne: false, okazje: false, ryzyko: false, sort: "procent" };
+                   pudelko: false, prywatne: false, wysylka: false, okazje: false, ryzyko: false, sort: "procent" };
 let F = { ...DOMYSLNE };
 try { Object.assign(F, JSON.parse(localStorage.getItem("okazje-filtry") || "{}")); } catch (e) {}
 function zapiszFiltry() {
@@ -277,7 +278,7 @@ function zapiszFiltry() {
 }
 
 const POLA = [["#f-pamiec","pamiec","value"],["#f-km","km","value"],["#f-bateria","bateria","value"],
-              ["#f-pudelko","pudelko","checked"],["#f-prywatne","prywatne","checked"],
+              ["#f-pudelko","pudelko","checked"],["#f-prywatne","prywatne","checked"],["#f-wysylka","wysylka","checked"],
               ["#f-okazje","okazje","checked"],["#f-ryzyko","ryzyko","checked"],["#f-sort","sort","value"]];
 function ustawPolaFiltrow() { for (const [id, pole, typ] of POLA) if (id !== "#f-pamiec") $(id)[typ] = F[pole]; }
 let opoznienie;
@@ -411,7 +412,7 @@ $("#wybor-produktu").addEventListener("change", e => {
 
 // --- Telefon: filtry schowane pod przyciskiem, z liczbą włączonych filtrów ---
 function etykietaFiltrow() {
-  const ile = ["pamiec", "km", "bateria", "pudelko", "prywatne", "okazje", "ryzyko"].filter(p => F[p]).length;
+  const ile = ["pamiec", "km", "bateria", "pudelko", "prywatne", "wysylka", "okazje", "ryzyko"].filter(p => F[p]).length;
   const b = $("#pokaz-filtry");
   b.textContent = (document.body.classList.contains("filtry-otwarte") ? "Filtry ▴" : "Filtry ▾") + (ile ? ` (${ile})` : "");
   b.classList.toggle("ma-filtry", ile > 0);
@@ -913,7 +914,7 @@ let numerZapytania = 0;
 async function pobierzListe() {
   const nr = ++numerZapytania;
   const p = new URLSearchParams({ zakladka: F.zakladka, widok: F.widok, pamiec: F.pamiec, km: F.km,
-    bateria: F.bateria, pudelko: F.pudelko ? 1 : "", prywatne: F.prywatne ? 1 : "",
+    bateria: F.bateria, pudelko: F.pudelko ? 1 : "", prywatne: F.prywatne ? 1 : "", wysylka: F.wysylka ? 1 : "",
     okazje: F.okazje ? 1 : "", ryzyko: F.ryzyko ? 1 : "", sort: F.sort, limit: LIMIT });
   try {
     const dane = await (await fetch("/api/oferty?" + p, { cache: "no-store" })).json();
